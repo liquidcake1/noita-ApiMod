@@ -40,24 +40,24 @@ static int (*orig_luaopen_math)(lua_State*) = NULL;
 static int (*orig_lua_close)(lua_State*) = NULL;
 static lua_State *our_lua_newstate(lua_Alloc f, void *ud) {
 	lua_State *L = orig_lua_newstate(f, ud);
-	fprintf(stderr, "lua_newstate called -> %lx (%i)!\n", (long)L, ++states);
+	if (DEBUG) fprintf(stderr, "lua_newstate called -> %lx (%i)!\n", (long)L, ++states);
 	set_main_thread(L);
 	luaL_register(L, "ApiMod", ApiMod_funcs);
 	return L;
 }
 static lua_State *our_luaL_newstate() {
-	fprintf(stderr, "luaL_newstate called!\n");
+	if (DEBUG) fprintf(stderr, "luaL_newstate called!\n");
 	lua_State *L = orig_luaL_newstate();
 	return L;
 }
 // luaL_register, luaL_loadlibs are _not_ interestingly hookable (never called).
 // It looks like Noita calls luaopen_math etc. to get the libs. So it doesn't filter the state but build it. luaopen_os is _not_ called.
 static int our_luaopen_math(lua_State *L) {
-	fprintf(stderr, "luaopen_math called!\n");
+	if (DEBUG) fprintf(stderr, "luaopen_math called!\n");
 	return orig_luaopen_math(L);
 }
 static int our_lua_close(lua_State *L) {
-	fprintf(stderr, "lua_close called in %lx (%i)!\n", (long)L, --states);
+	if (DEBUG) fprintf(stderr, "lua_close called in %lx (%i)!\n", (long)L, --states);
 	return orig_lua_close(L);
 }
 

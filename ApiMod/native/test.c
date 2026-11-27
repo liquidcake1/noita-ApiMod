@@ -10,7 +10,6 @@ int handle_error(lua_State *L) {
 }
 
 int main(int argc, char **argv) {
-	printf("Hello, world.\n");
 	for(int i=1; i < argc; i++) {
 		printf("Running %s\n", argv[i]);
 		lua_State *L = luaL_newstate();

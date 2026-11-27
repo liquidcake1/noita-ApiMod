@@ -16,4 +16,3 @@ function api.generate_garbage()
 	collectgarbage()
 end
 ApiMod.register("test", api)
-print("Registered test")
