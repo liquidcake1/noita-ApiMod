@@ -70,7 +70,7 @@ static int remote_proxy__gc_from(lua_State *from) {
 	}
 	// from: [obj, proxy cache for to, pf]
 	ProxyFinaliser *pf = (ProxyFinaliser*)lua_touserdata(from, -1);
-	if (DEBUG) fprintf(stderr, "proxy_finaliser is %lx!!!\n", (long)pf);
+	if (DEBUG) fprintf(stderr, "proxy_finaliser is %p!!!\n", pf);
 	pf->dead = true; // Don't let its GC talk to rp, which is about to be freed.
 	lua_pop(from, 1);
 	// from: [obj, proxy cache for to]
@@ -79,7 +79,7 @@ static int remote_proxy__gc_from(lua_State *from) {
 	lua_rawset(from, -3); // Delete (proxy cache for to)[obj]
 	// from: [obj, proxy cache for to]
 	lua_pushnil(from);
-	if (lua_next(from, -1) == 0) {
+	if (lua_next(from, -2) == 0) {
 		// Unlink the to state entirely if it's going to be empty.
 		if (DEBUG) fprintf(stderr, "Removing proxy cache in %lx for %lx\n", (long)from, (long)gc_request->remote);
 		lua_pushlightuserdata(from, gc_request->remote_main);

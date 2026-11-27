@@ -63,32 +63,24 @@ static int remote_proxy__newindex_inner(lua_State *from) {
 	// We're using absolute indexes though, so let's just be safe.
 	luaL_checkany(from, 3);
 	lua_settop(from, 3);
-	lua_getmetatable(from, 1);
-	if (lua_isnil(from, -1)) {
-		lua_pop(from, 1); // The metatable
-	} else {
-		lua_pushstring(from, "__apimod_settable");
-		lua_gettable(from, -2);
-		switch(lua_type(from, -1)) {
-		case LUA_TNIL:
-			break;
-		case LUA_TFUNCTION:
-			lua_insert(from, 1);
-			lua_pop(from, 1); // The metatable
-			lua_call(from, 3, 0);
-			return 0;
-		default:
-			// If it's a table or a userdata, run the set on that.
-			// If it's something else, this will just error.
-			lua_replace(from, 1);
-			lua_pop(from, 1); // The metatable
-			lua_settable(from, 1);
-			return 0;
-		}
-		lua_pop(from, 2); // The metatable, and the nil __apimod_settable value.
+	if (luaL_getmetafield(from, 1, "__apimod_settable") == 0) {
+		lua_settable(from, 1);
+		return 0;
 	}
-	lua_settable(from, 1);
-	return 0;
+	switch(lua_type(from, -1)) {
+	case LUA_TFUNCTION:
+		lua_insert(from, 1);
+		lua_pop(from, 1); // The metatable
+		lua_call(from, 3, 0);
+		return 0;
+	default:
+		// If it's a table or a userdata, run the set on that.
+		// If it's something else, this will just error.
+		lua_replace(from, 1);
+		lua_pop(from, 1); // The metatable
+		lua_settable(from, 1);
+		return 0;
+	}
 }
 
 // In "to", we're doing rp[key] on a RemoteProxy userdata.
