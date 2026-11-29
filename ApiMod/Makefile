@@ -2,11 +2,11 @@ clean:
 	$(MAKE) -C native clean
 	rm -rf package
 
-MOD_SOURCES := mod/init.lua mod/mod.xml native/dbroot/build/api_mod.dll
+MOD_SOURCES := mod/init.lua mod/mod.xml native/build/api_mod.dll
 
 .PHONY:
-native/dbroot/build/api_mod.dll: .PHONY
-	$(MAKE) -C native dbroot/build/api_mod.dll
+native/build/api_mod.dll: .PHONY
+	$(MAKE) -C native build/api_mod.dll
 
 # Strictly, depends on sha256sums but if it does then it will always pass...
 .PHONY:

@@ -1,5 +1,5 @@
-native/api_mod.dll
-native/dbroot
 .*.swp
+chroot-*
+test_env
 Noita
 wineprefix
