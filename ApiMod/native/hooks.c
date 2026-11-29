@@ -26,10 +26,17 @@ static const char *pin_ourself() {
 }
 
 static int states = 0;
+static int unsafe_allowed = 1;
 
 static lua_State* (*orig_lua_newstate)(lua_Alloc,void*) = NULL;
 static lua_State* (*orig_luaL_newstate)(void) = NULL;
-static int (*orig_luaopen_math)(lua_State*) = NULL;
+// Rather than override setfield, we nil the things we don't like in luaopen_base
+//static void (*orig_lua_setfield)(lua_State*, int, const char*) = NULL;
+static void (*orig_luaL_openlib) (lua_State *L, const char *libname, const luaL_Reg *l, int nup) = NULL;
+static int (*orig_luaopen_base)(lua_State*) = NULL;
+static int (*orig_luaopen_io)(lua_State*) = NULL;
+static int (*orig_luaopen_os)(lua_State*) = NULL;
+static int (*orig_luaopen_debug)(lua_State*) = NULL;
 static int (*orig_lua_close)(lua_State*) = NULL;
 static lua_State *our_lua_newstate(lua_Alloc f, void *ud) {
 	lua_State *L = orig_lua_newstate(f, ud);
@@ -43,11 +50,65 @@ static lua_State *our_luaL_newstate() {
 	lua_State *L = orig_luaL_newstate();
 	return L;
 }
-// luaL_register, luaL_loadlibs are _not_ interestingly hookable (never called).
-// It looks like Noita calls luaopen_math etc. to get the libs. So it doesn't filter the state but build it. luaopen_os is _not_ called.
-static int our_luaopen_math(lua_State *L) {
-	if (DEBUG) fprintf(stderr, "luaopen_math called!\n");
-	return orig_luaopen_math(L);
+static void our_luaL_openlib(lua_State *L, const char *libname, const luaL_Reg *l, int nup) {
+	if (DEBUG) fprintf(stderr, "luaL_openlib %s called!\n", libname);
+	int allowed = 0;
+	if (libname == NULL) {
+		allowed = 1;
+		for(const luaL_Reg* x = l; x->name != NULL; x++) {
+			if (!strcmp(x->name, "module") || !strcmp(x->name, "require")) {
+				allowed = unsafe_allowed;
+			}
+		}
+	} else if (!strcmp(libname, "package")) {
+		allowed = unsafe_allowed;
+	} else {
+		allowed = 1;
+	}
+	if (allowed) {
+		return orig_luaL_openlib(L, libname, l, nup);
+	}
+}
+static int our_luaopen_base(lua_State *L) {
+	if (DEBUG) fprintf(stderr, "luaopen_base called!\n");
+	int ret = orig_luaopen_base(L);
+	if (!unsafe_allowed) {
+		lua_pushnil(L);
+		lua_setfield(L, LUA_GLOBALSINDEX, "collectgarbage");
+		lua_pushnil(L);
+		lua_setfield(L, LUA_GLOBALSINDEX, "gcinfo");
+		lua_pushnil(L);
+		lua_setfield(L, LUA_GLOBALSINDEX, "load");
+		lua_pushnil(L);
+		lua_setfield(L, LUA_GLOBALSINDEX, "loadfile");
+		lua_pushnil(L);
+		lua_setfield(L, LUA_GLOBALSINDEX, "loadstring");
+	}
+	return ret;
+}
+static int our_luaopen_io(lua_State *L) {
+	if (DEBUG) fprintf(stderr, "luaopen_io called!\n");
+	if (unsafe_allowed) {
+		return orig_luaopen_io(L);
+	} else {
+		return 0;
+	}
+}
+static int our_luaopen_os(lua_State *L) {
+	if (DEBUG) fprintf(stderr, "luaopen_os called!\n");
+	if (unsafe_allowed) {
+		return orig_luaopen_os(L);
+	} else {
+		return 0;
+	}
+}
+static int our_luaopen_debug(lua_State *L) {
+	if (DEBUG) fprintf(stderr, "luaopen_debug called!\n");
+	if (unsafe_allowed) {
+		return orig_luaopen_debug(L);
+	} else {
+		return 0;
+	}
 }
 static int our_lua_close(lua_State *L) {
 	if (DEBUG) fprintf(stderr, "lua_close called in %lx (%i)!\n", (long)L, --states);
@@ -66,16 +127,24 @@ static const char *add_hook() {
 	// which we need here.
 	void *module_lua_newstate = GetProcAddress(lua, "lua_newstate");
 	void *module_luaL_newstate = GetProcAddress(lua, "luaL_newstate");
-	void *module_luaopen_math = GetProcAddress(lua, "luaopen_math");
+	void *module_luaL_openlib = GetProcAddress(lua, "luaL_openlib");
+	void *module_luaopen_base = GetProcAddress(lua, "luaopen_base");
+	void *module_luaopen_io = GetProcAddress(lua, "luaopen_io");
+	void *module_luaopen_os = GetProcAddress(lua, "luaopen_os");
+	void *module_luaopen_debug = GetProcAddress(lua, "luaopen_debug");
 	void *module_lua_close = GetProcAddress(lua, "lua_close");
-	if ((module_luaL_newstate == NULL) || (module_luaL_newstate == NULL) || (module_luaopen_math == NULL) || (module_lua_close == NULL)) {
+	if ((module_luaL_newstate == NULL) || (module_luaL_newstate == NULL) || (module_luaL_openlib == NULL) || (module_luaopen_base == NULL) || (module_luaopen_io == NULL) || (module_luaopen_os == NULL) || (module_luaopen_debug == NULL) || (module_lua_close == NULL)) {
 		return "Couldn't find C function to hook";
 	}
 	if ((status = (
 		MH_Initialize() ||
 		MH_CreateHook(module_lua_newstate, our_lua_newstate, (LPVOID*)&orig_lua_newstate) ||
 		MH_CreateHook(module_luaL_newstate, our_luaL_newstate, (LPVOID*)&orig_luaL_newstate) ||
-		MH_CreateHook(module_luaopen_math, our_luaopen_math, (LPVOID*)&orig_luaopen_math) ||
+		MH_CreateHook(module_luaL_openlib, our_luaL_openlib, (LPVOID*)&orig_luaL_openlib) ||
+		MH_CreateHook(module_luaopen_base, our_luaopen_base, (LPVOID*)&orig_luaopen_base) ||
+		MH_CreateHook(module_luaopen_io, our_luaopen_io, (LPVOID*)&orig_luaopen_io) ||
+		MH_CreateHook(module_luaopen_os, our_luaopen_os, (LPVOID*)&orig_luaopen_os) ||
+		MH_CreateHook(module_luaopen_debug, our_luaopen_debug, (LPVOID*)&orig_luaopen_debug) ||
 		MH_CreateHook(module_lua_close, our_lua_close, (LPVOID*)&orig_lua_close) ||
 		MH_EnableHook(MH_ALL_HOOKS)
 	))) {
@@ -87,6 +156,8 @@ static const char *add_hook() {
 }
 
 static int cleanup(lua_State *L) {
+	unsafe_allowed = 1;
+	fprintf(stderr, "UNSAFE MODS ENABLED\n");
 	if (ApiMod_registry_state != NULL) {
 		if (DEBUG) fprintf(stderr, "cleanup in %lx\n", (long)L);
 		lua_close(ApiMod_registry_state);
@@ -128,7 +199,13 @@ static int initialise(lua_State *L) {
 	return 0;
 }
 
-static const luaL_Reg funcs[] = { {"initialise", initialise}, {NULL, NULL} };
+static int disable_unsafe(lua_State *L) {
+	unsafe_allowed = 0;
+	fprintf(stderr, "UNSAFE MODS DISABLED\n");
+	return 0;
+}
+
+static const luaL_Reg funcs[] = { {"initialise", initialise}, {"disable_unsafe", disable_unsafe}, {NULL, NULL} };
 
 __declspec(dllexport) int luaopen_api_mod(lua_State *L) {
 	luaL_register(L, "ApiMod", ApiMod_funcs);

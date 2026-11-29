@@ -10,6 +10,7 @@ sha256sums: chroot-current
 install: package
 	rsync --delete -a ApiMod/package/* Noita/mods/ApiMod/
 	rsync --delete -a ApiMod-pollnet/package/* Noita/mods/ApiMod-pollnet/
+	rsync --delete -a ApiMod-disable-unsafe/mod/* Noita/mods/ApiMod-disable-unsafe/
 
 run: install
 	cd Noita; env WINEPREFIX=$(CURDIR)/wineprefix wine noita.exe
@@ -47,6 +48,8 @@ install_test_env: package .PHONY
 	mkdir -p test_env/mods
 	rsync --delete -a ApiMod/package/* test_env/mods/ApiMod/
 	rsync --delete -a ApiMod-pollnet/package/* test_env/mods/ApiMod-pollnet/
+	# TODO test disable-unsafe. Noita injects unsafe symbols in a particular way; we don't do that
+	# ourselves, so we cannot easily test it. (It'll probably block io, os, debug though.)
 
 test_env/lua51.dll:
 	mkdir -p test_env

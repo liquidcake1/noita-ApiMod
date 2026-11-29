@@ -1,0 +1,5 @@
+<Mod
+        name="ApiMod Disable Unsafe"
+	description="Use ApiMod hooks to disable unsafe restrictions on all later mods"
+>
+</Mod>

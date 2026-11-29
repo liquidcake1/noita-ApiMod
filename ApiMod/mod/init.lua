@@ -1,6 +1,7 @@
 local closure = (function ()
   local dll = package.loadlib("mods/ApiMod/api_mod.dll", "luaopen_api_mod")()
   dll.initialise()
+  ApiMod.register("disable_unsafe", dll.disable_unsafe)
   -- Return a closure which closes dll. Nobody can get at it (beyond its
   -- tostring), but it cannot die until the closure does.
   return function () return tostring(dll) end
