@@ -12,14 +12,7 @@ static void handle_charstar_error(lua_State *L, const char *where, const char *e
 	}
 }
 
-static char *ensure_not_called_again() {
-	static int attempted = 0;
-	if (attempted) {
-		return "Cannot call initialise twice";
-	}
-	attempted = 1;
-	return NULL;
-}
+static int attempted = 0;
 
 static const char *pin_ourself() {
 	HMODULE self; // Not actually used, but GetModuleHandleExA needs one.
@@ -125,8 +118,11 @@ static void make_finaliser(lua_State *L) {
 //static lua_State *main_state = NULL;
 static int initialise(lua_State *L) {
 	create_registry(L);
-	handle_charstar_error(L, "initialise", ensure_not_called_again());
 	make_finaliser(L);
+	if (attempted) {
+		return 0;
+	}
+	attempted = 1;
 	handle_charstar_error(L, "pin_ourself", pin_ourself());
 	handle_charstar_error(L, "add_hook", add_hook());
 	return 0;
