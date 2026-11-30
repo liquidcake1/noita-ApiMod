@@ -275,7 +275,7 @@ static void claim_index(lua_State *to, lua_State *from, int idx) {
 		RemoteProxy *rp = (RemoteProxy*)lua_touserdata(from, idx);
 		if (rp->dead) {
 			if (DEBUG) fprintf(stderr, "Reclaiming a dead proxy.\n");
-			RemoteProxy *rp = lua_newuserdata(from, sizeof(RemoteProxy));
+			RemoteProxy *rp = lua_newuserdata(to, sizeof(RemoteProxy));
 			rp->dead = true;
 			rp->owner = NULL;
 			rp->finaliser = NULL;
