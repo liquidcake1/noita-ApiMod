@@ -25,11 +25,9 @@ static const char *pin_ourself() {
 	return NULL;
 }
 
-static int states = 0;
 static int unsafe_allowed = 1;
 
 static lua_State* (*orig_lua_newstate)(lua_Alloc,void*) = NULL;
-static lua_State* (*orig_luaL_newstate)(void) = NULL;
 // Rather than override setfield, we nil the things we don't like in luaopen_base
 //static void (*orig_lua_setfield)(lua_State*, int, const char*) = NULL;
 static void (*orig_luaL_openlib) (lua_State *L, const char *libname, const luaL_Reg *l, int nup) = NULL;
@@ -37,17 +35,12 @@ static int (*orig_luaopen_base)(lua_State*) = NULL;
 static int (*orig_luaopen_io)(lua_State*) = NULL;
 static int (*orig_luaopen_os)(lua_State*) = NULL;
 static int (*orig_luaopen_debug)(lua_State*) = NULL;
-static int (*orig_lua_close)(lua_State*) = NULL;
+static int (*orig_luaopen_string)(lua_State*) = NULL;
 static lua_State *our_lua_newstate(lua_Alloc f, void *ud) {
 	lua_State *L = orig_lua_newstate(f, ud);
-	if (DEBUG) fprintf(stderr, "lua_newstate called -> %lx (%i)!\n", (long)L, ++states);
+	if (DEBUG) fprintf(stderr, "lua_newstate called -> %p!\n", L);
 	set_main_thread(L);
 	luaL_register(L, "ApiMod", ApiMod_funcs);
-	return L;
-}
-static lua_State *our_luaL_newstate() {
-	if (DEBUG) fprintf(stderr, "luaL_newstate called!\n");
-	lua_State *L = orig_luaL_newstate();
 	return L;
 }
 static void our_luaL_openlib(lua_State *L, const char *libname, const luaL_Reg *l, int nup) {
@@ -78,6 +71,11 @@ static int our_luaopen_base(lua_State *L) {
 		lua_pushnil(L);
 		lua_setfield(L, LUA_GLOBALSINDEX, "collectgarbage");
 
+		// dofile is replaced by Noita even in unsafe mods; we're just
+		// being paranoid.
+		lua_pushnil(L);
+		lua_setfield(L, LUA_GLOBALSINDEX, "dofile");
+
 		// Honestly this is probably somewhat safe, but Noita strips it
 		// for safe mods.
 		lua_pushnil(L);
@@ -97,6 +95,14 @@ static int our_luaopen_base(lua_State *L) {
 		// load unchecked bytecode.
 		lua_pushnil(L);
 		lua_setfield(L, LUA_GLOBALSINDEX, "loadstring");
+
+		// Probably not harmful, but it's undocumented. In Lua 5.2 the
+		// __gc metamethod is available to tables; in 5.1 this is the
+		// only way to have something trigger on finalisation in safe
+		// code. It's possible something does actually use it, so it
+		// may be that we need to remove this.
+		lua_pushnil(L);
+		lua_setfield(L, LUA_GLOBALSINDEX, "newproxy");
 	}
 	return ret;
 }
@@ -124,9 +130,19 @@ static int our_luaopen_debug(lua_State *L) {
 		return 0;
 	}
 }
-static int our_lua_close(lua_State *L) {
-	if (DEBUG) fprintf(stderr, "lua_close called in %lx (%i)!\n", (long)L, --states);
-	return orig_lua_close(L);
+static int our_luaopen_string(lua_State *L) {
+	if (DEBUG) fprintf(stderr, "luaopen_string called!\n");
+	int ret = orig_luaopen_string(L);
+	if (!unsafe_allowed) {
+		// string.dump allows access to bytecode. Since a mod has no
+		// reason to do this, except possibly to attempt to corrupt it
+		// and load it directly, just remove it entirely.
+		lua_getfield(L, LUA_GLOBALSINDEX, "string");
+		lua_pushnil(L);
+		lua_setfield(L, -2, "dump");
+		lua_pop(L, 1);
+	}
+	return ret;
 }
 
 static const char *add_hook() {
@@ -140,26 +156,24 @@ static const char *add_hook() {
 	// binds to a stub which calls onto the dynamically loaded symbol,
 	// which we need here.
 	void *module_lua_newstate = GetProcAddress(lua, "lua_newstate");
-	void *module_luaL_newstate = GetProcAddress(lua, "luaL_newstate");
 	void *module_luaL_openlib = GetProcAddress(lua, "luaL_openlib");
 	void *module_luaopen_base = GetProcAddress(lua, "luaopen_base");
 	void *module_luaopen_io = GetProcAddress(lua, "luaopen_io");
 	void *module_luaopen_os = GetProcAddress(lua, "luaopen_os");
 	void *module_luaopen_debug = GetProcAddress(lua, "luaopen_debug");
-	void *module_lua_close = GetProcAddress(lua, "lua_close");
-	if ((module_luaL_newstate == NULL) || (module_luaL_newstate == NULL) || (module_luaL_openlib == NULL) || (module_luaopen_base == NULL) || (module_luaopen_io == NULL) || (module_luaopen_os == NULL) || (module_luaopen_debug == NULL) || (module_lua_close == NULL)) {
+	void *module_luaopen_string = GetProcAddress(lua, "luaopen_string");
+	if ((module_lua_newstate == NULL) || (module_luaL_openlib == NULL) || (module_luaopen_base == NULL) || (module_luaopen_io == NULL) || (module_luaopen_os == NULL) || (module_luaopen_debug == NULL) || (module_luaopen_string == NULL)) {
 		return "Couldn't find C function to hook";
 	}
 	if ((status = (
 		MH_Initialize() ||
 		MH_CreateHook(module_lua_newstate, our_lua_newstate, (LPVOID*)&orig_lua_newstate) ||
-		MH_CreateHook(module_luaL_newstate, our_luaL_newstate, (LPVOID*)&orig_luaL_newstate) ||
 		MH_CreateHook(module_luaL_openlib, our_luaL_openlib, (LPVOID*)&orig_luaL_openlib) ||
 		MH_CreateHook(module_luaopen_base, our_luaopen_base, (LPVOID*)&orig_luaopen_base) ||
 		MH_CreateHook(module_luaopen_io, our_luaopen_io, (LPVOID*)&orig_luaopen_io) ||
 		MH_CreateHook(module_luaopen_os, our_luaopen_os, (LPVOID*)&orig_luaopen_os) ||
 		MH_CreateHook(module_luaopen_debug, our_luaopen_debug, (LPVOID*)&orig_luaopen_debug) ||
-		MH_CreateHook(module_lua_close, our_lua_close, (LPVOID*)&orig_lua_close) ||
+		MH_CreateHook(module_luaopen_string, our_luaopen_string, (LPVOID*)&orig_luaopen_string) ||
 		MH_EnableHook(MH_ALL_HOOKS)
 	))) {
 		fprintf(stderr, "Hook failed\n");
