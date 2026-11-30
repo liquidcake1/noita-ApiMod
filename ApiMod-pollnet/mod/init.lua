@@ -116,7 +116,13 @@ local function force_obj(obj, mt)
     if name:byte(1) ~= 95 then -- skip _ functions
       forced_mt[name] = function (in_obj, ...)
         if in_obj ~= fake_obj then error("metatable function called with the wrong object; probably you did sock." .. name .. "(...) instead of sock:" .. name .. "(...). For safety, the functions are different for each sock, so you cannot call sock1.read(sock2). Perhaps you are attempting such shenanigans...?") end
-        return fun(obj, ...)
+        local ret = fun(obj, ...)
+        if ret == obj then
+          -- Many API calls return self to support chaining.
+          return fake_obj
+        else
+          return ret
+        end
       end
     end
   end

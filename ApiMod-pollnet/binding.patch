@@ -35,7 +35,7 @@
 > local tostring = tostring
 > local type = type
 > 
-94,104c97,128
+94,104c97,134
 < local function init_ctx_hack_static()
 <   if _ctx then return end
 <   _ctx = pollnet.pollnet_get_or_init_static()
@@ -70,7 +70,13 @@
 >     if name:byte(1) ~= 95 then -- skip _ functions
 >       forced_mt[name] = function (in_obj, ...)
 >         if in_obj ~= fake_obj then error("metatable function called with the wrong object; probably you did sock." .. name .. "(...) instead of sock:" .. name .. "(...). For safety, the functions are different for each sock, so you cannot call sock1.read(sock2). Perhaps you are attempting such shenanigans...?") end
->         return fun(obj, ...)
+>         local ret = fun(obj, ...)
+>         if ret == obj then
+>           -- Many API calls return self to support chaining.
+>           return fake_obj
+>         else
+>           return ret
+>         end
 >       end
 >     end
 >   end
@@ -80,11 +86,11 @@
 >   -- a remote mod could add methods of their own to the socket and store data
 >   -- in it, but everything would need proxying twice to run them.
 >   return setmetatable(fake_obj, {__index = forced_mt, __apimod_settable = false})
-109c133
+109c139
 <   return setmetatable({}, {__index = socket_mt})
 ---
 >   return force_obj({}, socket_mt)
-152,174d175
+152,174d181
 < local function parse_headers(headers_str)
 <   local headers = {}
 <   for line in headers_str:gmatch("[^\n]+") do
@@ -108,11 +114,11 @@
 <   return method, path, queries
 < end
 < 
-210c211
+210c217
 < function socket_mt:serve_http(addr, dir)
 ---
 > function socket_mt:serve_http(addr)
-212,216c213
+212,216c219
 <   if dir and dir ~= "" then
 <     return self:_open(pollnet.pollnet_serve_static_http, addr, dir)
 <   else
@@ -120,7 +126,7 @@
 <   end
 ---
 >   return self:_open(pollnet.pollnet_serve_http, addr)
-372,465c369,373
+372,465c375,379
 < local function sleep_ms(ms)
 <   pollnet.pollnet_sleep_ms(ms)
 < end
@@ -221,11 +227,11 @@
 > -- (it involves changing coroutines, which you can't do over a C boundary), and
 > -- is pure anyway. We don't expose init as that happens automatically, or
 > -- shutdown because we never want to (let ffi.gc handle that).
-468,470d375
+468,470d381
 <   init = init_ctx,
 <   init_hack_static = init_ctx_hack_static,
 <   shutdown = shutdown_ctx, 
-472,479c377
+472,479c383
 <   Reactor = Reactor,
 <   pollnet = pollnet,
 <   nanoid = get_nanoid,
@@ -236,7 +242,7 @@
 <   wrap_req_handler = wrap_req_handler
 ---
 >   nanoid = get_nanoid,  -- Not useful, but harmless to expose.
-493a392,417
+493a398,423
 >   end -- end pollnet wrapper function
 >   ApiMod.register("pollnet", pollnet_binding())
 > end
