@@ -90,6 +90,14 @@
 <   return setmetatable({}, {__index = socket_mt})
 ---
 >   return force_obj({}, socket_mt)
+112c142
+< function socket_mt:_from_handle(handle)
+---
+> local function _from_handle(self, handle)
+120c150
+< function socket_mt:_open(opener, ...)
+---
+> local function _open(self, opener, ...)
 152,174d181
 < local function parse_headers(headers_str)
 <   local headers = {}
@@ -114,19 +122,54 @@
 <   return method, path, queries
 < end
 < 
-210c217
+178c185,186
+<   return self:_open(
+---
+>   return _open(
+>     self,
+192c200,201
+<   return self:_open(
+---
+>   return _open(
+>     self,
+203c212
+<   return self:_open(pollnet.pollnet_open_ws, url)
+---
+>   return _open(self, pollnet.pollnet_open_ws, url)
+207c216
+<   return self:_open(pollnet.pollnet_open_tcp, addr)
+---
+>   return _open(self, pollnet.pollnet_open_tcp, addr)
+210c219
 < function socket_mt:serve_http(addr, dir)
 ---
 > function socket_mt:serve_http(addr)
-212,216c219
+212,216c221
 <   if dir and dir ~= "" then
 <     return self:_open(pollnet.pollnet_serve_static_http, addr, dir)
 <   else
 <     return self:_open(pollnet.pollnet_serve_http, addr)
 <   end
 ---
->   return self:_open(pollnet.pollnet_serve_http, addr)
-372,465c375,379
+>   return _open(self, pollnet.pollnet_serve_http, addr)
+235c240
+<   return self:_open(pollnet.pollnet_listen_ws, addr)
+---
+>   return _open(self, pollnet.pollnet_listen_ws, addr)
+240c245
+<   return self:_open(pollnet.pollnet_listen_tcp, addr)
+---
+>   return _open(self, pollnet.pollnet_listen_tcp, addr)
+245c250
+<   return self:_open(pollnet.pollnet_serve_dynamic_http, addr, keep_alive or false)
+---
+>   return _open(self, pollnet.pollnet_serve_dynamic_http, addr, keep_alive or false)
+300c305,306
+<     local client_sock = Socket():_from_handle(client_handle)
+---
+>     local client_sock = Socket()
+>     _from_handle(client_sock, client_handle)
+372,465c378,382
 < local function sleep_ms(ms)
 <   pollnet.pollnet_sleep_ms(ms)
 < end
@@ -227,11 +270,11 @@
 > -- (it involves changing coroutines, which you can't do over a C boundary), and
 > -- is pure anyway. We don't expose init as that happens automatically, or
 > -- shutdown because we never want to (let ffi.gc handle that).
-468,470d381
+468,470d384
 <   init = init_ctx,
 <   init_hack_static = init_ctx_hack_static,
 <   shutdown = shutdown_ctx, 
-472,479c383
+472,479c386
 <   Reactor = Reactor,
 <   pollnet = pollnet,
 <   nanoid = get_nanoid,
@@ -242,7 +285,7 @@
 <   wrap_req_handler = wrap_req_handler
 ---
 >   nanoid = get_nanoid,  -- Not useful, but harmless to expose.
-493a398,423
+493a401,426
 >   end -- end pollnet wrapper function
 >   ApiMod.register("pollnet", pollnet_binding())
 > end

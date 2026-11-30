@@ -139,7 +139,7 @@ local function Socket()
   return force_obj({}, socket_mt)
 end
 
-function socket_mt:_from_handle(handle)
+local function _from_handle(self, handle)
   init_ctx()
   if self._socket then self:close() end
   self._socket = handle
@@ -147,7 +147,7 @@ function socket_mt:_from_handle(handle)
   return self
 end
 
-function socket_mt:_open(opener, ...)
+local function _open(self, opener, ...)
   init_ctx()
   if self._socket then self:close() end
   self._socket = opener(_ctx, ...)
@@ -182,7 +182,8 @@ end
 function socket_mt:http_get(url, headers, ret_body_only)
   headers = format_headers(headers or "")
   ret_body_only = not not ret_body_only
-  return self:_open(
+  return _open(
+    self,
     pollnet.pollnet_simple_http_get,
     url,
     headers,
@@ -196,7 +197,8 @@ function socket_mt:http_post(url, headers, body, ret_body_only)
     ["content-type"] = "application/x-www-form-urlencoded"
   })
   ret_body_only = not not ret_body_only
-  return self:_open(
+  return _open(
+    self,
     pollnet.pollnet_simple_http_post,
     url,
     headers,
@@ -207,16 +209,16 @@ function socket_mt:http_post(url, headers, body, ret_body_only)
 end
 
 function socket_mt:open_ws(url)
-  return self:_open(pollnet.pollnet_open_ws, url)
+  return _open(self, pollnet.pollnet_open_ws, url)
 end
 
 function socket_mt:open_tcp(addr)
-  return self:_open(pollnet.pollnet_open_tcp, addr)
+  return _open(self, pollnet.pollnet_open_tcp, addr)
 end
 
 function socket_mt:serve_http(addr)
   self.is_http_server = true
-  return self:_open(pollnet.pollnet_serve_http, addr)
+  return _open(self, pollnet.pollnet_serve_http, addr)
 end
 
 function socket_mt:add_virtual_file(filename, filedata)
@@ -235,17 +237,17 @@ end
 
 function socket_mt:listen_ws(addr, callback)
   if callback then self:on_connection(callback) end
-  return self:_open(pollnet.pollnet_listen_ws, addr)
+  return _open(self, pollnet.pollnet_listen_ws, addr)
 end
 
 function socket_mt:listen_tcp(addr, callback)
   if callback then self:on_connection(callback) end
-  return self:_open(pollnet.pollnet_listen_tcp, addr)
+  return _open(self, pollnet.pollnet_listen_tcp, addr)
 end
 
 function socket_mt:serve_dynamic_http(addr, keep_alive, callback)
   if callback then self:on_connection(callback) end
-  return self:_open(pollnet.pollnet_serve_dynamic_http, addr, keep_alive or false)
+  return _open(self, pollnet.pollnet_serve_dynamic_http, addr, keep_alive or false)
 end
 
 function socket_mt:on_connection(f)
@@ -300,7 +302,8 @@ function socket_mt:poll()
     local client_addr = self:_get_message()
     local client_handle = pollnet.pollnet_get_connected_client_handle(_ctx, self._socket)
     assert(client_handle > 0)
-    local client_sock = Socket():_from_handle(client_handle)
+    local client_sock = Socket()
+    _from_handle(client_sock, client_handle)
     client_sock.parent = self
     client_sock.remote_addr = client_addr
     if self._on_connection then
