@@ -99,7 +99,7 @@ local function get_whitelist()
 end
 
 local function check_addr(orig_addr)
-  listen_addr, addr, port_addr = parse_listen(orig_addr)
+  local listen_addr, addr, port_addr = parse_listen(orig_addr)
   if port_addr == nil then
     error("No port in connect address " .. orig_addr)
   end
@@ -107,7 +107,7 @@ local function check_addr(orig_addr)
   print("Checking patterns " .. whitelist)
   for pattern in whitelist:gmatch("[^%s]+") do
     print("Checking " .. pattern)
-    listen_pattern, pattern, port_pattern = parse_listen(pattern)
+    local listen_pattern, pattern, port_pattern = parse_listen(pattern)
     local pos_addr = 1
     local pos_pattern = 1
     if listen_addr ~= listen_pattern then
@@ -117,11 +117,10 @@ local function check_addr(orig_addr)
       print("Port mismatch (need " .. port_pattern .. ", got " .. port_addr .. ")")
       -- pass
     elseif pattern:sub(1, 2) == "*." then
-      if addr:sub(addr:len() - pattern:len() + 1, pattern:len() - 1) == pattern:sub(2) then
-        -- With the dot
+      local with_dot = pattern:sub(2)
+      if addr:sub(-#with_dot) == with_dot then
         return true
       elseif addr == pattern:sub(3) then
-        -- Plain
         return true
       end
       print("Wildcard mismatch (need " .. pattern .. ", got " .. addr .. ")")
