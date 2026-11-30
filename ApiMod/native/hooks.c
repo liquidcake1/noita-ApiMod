@@ -73,14 +73,28 @@ static int our_luaopen_base(lua_State *L) {
 	if (DEBUG) fprintf(stderr, "luaopen_base called!\n");
 	int ret = orig_luaopen_base(L);
 	if (!unsafe_allowed) {
+		// Honestly this is probably somewhat safe, but Noita strips it
+		// for safe mods.
 		lua_pushnil(L);
 		lua_setfield(L, LUA_GLOBALSINDEX, "collectgarbage");
+
+		// Honestly this is probably somewhat safe, but Noita strips it
+		// for safe mods.
 		lua_pushnil(L);
 		lua_setfield(L, LUA_GLOBALSINDEX, "gcinfo");
+
+		// Not actually directly harmful, but without hardened Lua can
+		// load unchecked bytecode.
 		lua_pushnil(L);
 		lua_setfield(L, LUA_GLOBALSINDEX, "load");
+
+		// loadfile is replaced by Noita even in unsafe mods; we're
+		// just being paranoid.
 		lua_pushnil(L);
 		lua_setfield(L, LUA_GLOBALSINDEX, "loadfile");
+
+		// Not actually directly harmful, but without hardened Lua can
+		// load unchecked bytecode.
 		lua_pushnil(L);
 		lua_setfield(L, LUA_GLOBALSINDEX, "loadstring");
 	}
