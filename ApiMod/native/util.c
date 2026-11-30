@@ -1,6 +1,7 @@
 #include <string.h>
 #include <malloc.h>
 #include <stdio.h>
+#include <stdbool.h>
 #include <lua.h>
 #include "util.h"
 
@@ -39,11 +40,13 @@ void handle_error_from(lua_State *raise_to, lua_State *ran_in, int retval) {
 		// If we caught an error, it was a string.
 		// So it cannot raise.
 		char *t;
+		bool t_owned = false;
 		if (lua_type(ran_in, -1) == LUA_TSTRING) {
 			const char *s = lua_tolstring(ran_in, -1, &len);
 			if (DEBUG) fprintf(stderr, "handle_error_from: Error is %s\n", s);
 
 			// Do a little dance so that we don't leak onto ran_in's stack.
+			t_owned = true;
 			t = malloc(len);
 			if (t == NULL) {
 				// Well, we tried. Probably this fails too, as we're going to try to allocate that string, but it's Lua's problem at that point.
@@ -64,7 +67,10 @@ void handle_error_from(lua_State *raise_to, lua_State *ran_in, int retval) {
 		lua_checkstack(raise_to, 1);
 		lua_pushlstring(raise_to, t, len);
 		if (DEBUG) fprintf(stderr, "Lua error raising: %s\n", t);
-		free(t); // If either of the above two raise (which they could if there were a memory error), we leak. We could fix with a pcall, but TBH if we're getting memory errors, it's probably over.
+		if (t_owned) {
+			// If either of the above two raise (which they could if there were a memory error), we leak. We could fix with a pcall, but TBH if we're getting memory errors, it's probably over.
+			free(t);
+		}
 		// raise_to: [..., error_str], ran_in: [...]
 		lua_error(raise_to);
 	}
