@@ -21,10 +21,6 @@ static RemoteProxy *check_remote_proxy(lua_State *raise_errors_in, lua_State *L,
 // We're in "to"; the stack is [rp for obj, arg1, ..., argn]. After return, the stack is [ret1, ..., retn].
 static void remote_proxy_inner(lua_State *to, lua_CFunction func, int nargs, int nret) {
 	RemoteProxy *rp = check_remote_proxy(to, to, 1);
-
-	lua_checkstack(to, 1);
-	// [remote_proxy__?_inner, rp for obj, arg1, ..., argn]
-
 	pcall_transfer(to, rp->owner, func, nargs, nret);
 }
 
@@ -89,7 +85,7 @@ static int remote_proxy__newindex_inner(lua_State *from) {
 static int remote_proxy__newindex(lua_State *to) {
 	if (DEBUG) printf("remote_proxy__newindex\n");
 	int nargs = lua_gettop(to) - 1;
-	remote_proxy_inner(to, remote_proxy__newindex_inner, nargs + 1, LUA_MULTRET);
+	remote_proxy_inner(to, remote_proxy__newindex_inner, nargs + 1, 0);
 	return lua_gettop(to);
 }
 

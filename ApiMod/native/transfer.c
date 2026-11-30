@@ -22,7 +22,7 @@ static ProxyFinaliser *create_proxy_finaliser(lua_State *from, lua_State *to, in
 	if (idx < 0) {
 		idx = lua_gettop(from) + idx + 1;
 	}
-	lua_State *to_main = get_main_thread(from, to); // Naughty
+	lua_State *to_main = get_main_thread(from, to); // does a cpcall, would prefer not to.
 	lua_pushlightuserdata(from, to_main);
 	lua_rawget(from, LUA_REGISTRYINDEX);
 	if (lua_isnil(from, -1)) {
@@ -196,8 +196,7 @@ static void claim_proxy_finaliser(lua_State *to, ProxyFinaliser *pf) {
 		lua_pushlightuserdata(to, pf->proxy);
 		lua_rawget(to, -2);
 		if (lua_isnil(to, -1)) {
-			if (DEBUG) fprintf(stderr, "Our RemoteProxy is dead but not yet collected.\n");
-			fprintf(stderr, "RemoteProxy %p in %p (%p) is dead but not yet collected.\n", pf->proxy, to, get_main_thread(to, to));
+			if (DEBUG) fprintf(stderr, "RemoteProxy %p in %p (%p) is dead but not yet collected.\n", pf->proxy, to, get_main_thread(to, to));
 			// The weak value table has eaten our RemoteProxy but
 			// not yet garbage collected it.
 			// It's going to die.
