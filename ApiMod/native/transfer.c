@@ -357,7 +357,14 @@ static void export_to_registry(lua_State *from, lua_State *to, int index_of_tabl
 	lua_rawset(from, LUA_REGISTRYINDEX);
 }
 
-// Slightly naughty and needs 2 stack space in from.
+// Naughty because we're using from's stack and running in to -- if from
+// raises, we're going to unwind the wrong stack and break everything.
+// * We must not push any new heap objects (string, cfunction, table,
+//   real userdata).
+// * We must not use more than the 2 stack elements that export_to_registry
+//   guarantees us.
+// * We must not set any new element of any table (delete via set to nil is
+//   OK).
 static void claim_from_registry(lua_State *to, lua_State *from) {
 	lua_pushlightuserdata(from, &RETURN_TMP_KEY);
 	lua_rawget(from, LUA_REGISTRYINDEX);
