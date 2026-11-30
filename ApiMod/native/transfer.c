@@ -199,6 +199,7 @@ static void claim_proxy_finaliser(lua_State *to, ProxyFinaliser *pf) {
 		// Table MUST exist as we made it with the proxy!!
 		lua_pushlightuserdata(to, pf->proxy);
 		lua_rawget(to, -2);
+		// [RemoteProxy lookup table, rp?]
 		if (lua_isnil(to, -1)) {
 			if (DEBUG) fprintf(stderr, "RemoteProxy %p in %p (%p) is dead but not yet collected.\n", pf->proxy, to, get_main_thread(to, to));
 			// The weak value table has eaten our RemoteProxy but
@@ -208,6 +209,7 @@ static void claim_proxy_finaliser(lua_State *to, ProxyFinaliser *pf) {
 			pf->proxy->finaliser = NULL;
 			pf->proxy = NULL;
 			pf->dead = true;
+			lua_pop(to, 2); // the nil and the RemoteProxy table
 			claim_proxy_finaliser(to, pf);
 		}
 		lua_remove(to, -2);
