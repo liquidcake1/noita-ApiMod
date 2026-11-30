@@ -19,9 +19,11 @@
 35,36d30
 < void pollnet_clear_data(pollnet_ctx* ctx, sockethandle_t handle);
 < uint32_t pollnet_get_error(pollnet_ctx* ctx, sockethandle_t handle, char* dest, uint32_t dest_size);
-45d38
+39d32
+< sockethandle_t pollnet_serve_static_http(pollnet_ctx* ctx, const char* addr, const char* serve_dir);
+45d37
 < void pollnet_sleep_ms(uint32_t milliseconds);
-75a69,79
+75a68,78
 > -- Save any globals we need, so the clear later doesn't break us.
 > local assert = assert
 > local error = error
@@ -33,7 +35,7 @@
 > local tostring = tostring
 > local type = type
 > 
-94,104c98,129
+94,104c97,128
 < local function init_ctx_hack_static()
 <   if _ctx then return end
 <   _ctx = pollnet.pollnet_get_or_init_static()
@@ -78,11 +80,11 @@
 >   -- a remote mod could add methods of their own to the socket and store data
 >   -- in it, but everything would need proxying twice to run them.
 >   return setmetatable(fake_obj, {__index = forced_mt, __apimod_settable = false})
-109c134
+109c133
 <   return setmetatable({}, {__index = socket_mt})
 ---
 >   return force_obj({}, socket_mt)
-152,174d176
+152,174d175
 < local function parse_headers(headers_str)
 <   local headers = {}
 <   for line in headers_str:gmatch("[^\n]+") do
@@ -106,7 +108,19 @@
 <   return method, path, queries
 < end
 < 
-372,465c374,378
+210c211
+< function socket_mt:serve_http(addr, dir)
+---
+> function socket_mt:serve_http(addr)
+212,216c213
+<   if dir and dir ~= "" then
+<     return self:_open(pollnet.pollnet_serve_static_http, addr, dir)
+<   else
+<     return self:_open(pollnet.pollnet_serve_http, addr)
+<   end
+---
+>   return self:_open(pollnet.pollnet_serve_http, addr)
+372,465c369,373
 < local function sleep_ms(ms)
 <   pollnet.pollnet_sleep_ms(ms)
 < end
@@ -207,11 +221,11 @@
 > -- (it involves changing coroutines, which you can't do over a C boundary), and
 > -- is pure anyway. We don't expose init as that happens automatically, or
 > -- shutdown because we never want to (let ffi.gc handle that).
-468,470d380
+468,470d375
 <   init = init_ctx,
 <   init_hack_static = init_ctx_hack_static,
 <   shutdown = shutdown_ctx, 
-472,479c382
+472,479c377
 <   Reactor = Reactor,
 <   pollnet = pollnet,
 <   nanoid = get_nanoid,
@@ -222,7 +236,7 @@
 <   wrap_req_handler = wrap_req_handler
 ---
 >   nanoid = get_nanoid,  -- Not useful, but harmless to expose.
-493a397,422
+493a392,417
 >   end -- end pollnet wrapper function
 >   ApiMod.register("pollnet", pollnet_binding())
 > end

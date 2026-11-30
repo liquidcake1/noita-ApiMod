@@ -30,7 +30,6 @@ uint32_t pollnet_get_data_size(pollnet_ctx* ctx, sockethandle_t handle);
 const uint8_t* pollnet_unsafe_get_data_ptr(pollnet_ctx* ctx, sockethandle_t handle);
 sockethandle_t pollnet_get_connected_client_handle(pollnet_ctx* ctx, sockethandle_t handle);
 sockethandle_t pollnet_listen_ws(pollnet_ctx* ctx, const char* addr);
-sockethandle_t pollnet_serve_static_http(pollnet_ctx* ctx, const char* addr, const char* serve_dir);
 sockethandle_t pollnet_serve_dynamic_http(pollnet_ctx* ctx, const char* addr, bool keep_alive);
 sockethandle_t pollnet_serve_http(pollnet_ctx* ctx, const char* addr);
 void pollnet_add_virtual_file(pollnet_ctx* ctx, sockethandle_t handle, const char* filename, const char* filedata, uint32_t filesize);
@@ -209,13 +208,9 @@ function socket_mt:open_tcp(addr)
   return self:_open(pollnet.pollnet_open_tcp, addr)
 end
 
-function socket_mt:serve_http(addr, dir)
+function socket_mt:serve_http(addr)
   self.is_http_server = true
-  if dir and dir ~= "" then
-    return self:_open(pollnet.pollnet_serve_static_http, addr, dir)
-  else
-    return self:_open(pollnet.pollnet_serve_http, addr)
-  end
+  return self:_open(pollnet.pollnet_serve_http, addr)
 end
 
 function socket_mt:add_virtual_file(filename, filedata)
