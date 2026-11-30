@@ -101,11 +101,15 @@ static void export_index(lua_State *from, lua_State *to, int idx) {
 		replace_with_proxy_finaliser(from, to, idx);
 		break;
 	case LUA_TUSERDATA: {
-		lua_getmetatable(from, idx);
-		lua_pushlightuserdata(from, &REMOTE_PROXY_METATABLE_KEY);
-		lua_rawget(from, LUA_REGISTRYINDEX);
-		bool is_RemoteProxy = lua_rawequal(from, -1, -2);
-		lua_pop(from, 2);
+		bool is_RemoteProxy = false;
+		if (!lua_getmetatable(from, idx)) {
+			is_RemoteProxy = false; // Just be explicit.
+		} else {
+			lua_pushlightuserdata(from, &REMOTE_PROXY_METATABLE_KEY);
+			lua_rawget(from, LUA_REGISTRYINDEX);
+			is_RemoteProxy = lua_rawequal(from, -1, -2);
+			lua_pop(from, 2);
+		}
 		if (is_RemoteProxy) {
 			// It's a proxy already. Leave it as a userdata. In
 			// claim, we must either ask the real owner or resolve
