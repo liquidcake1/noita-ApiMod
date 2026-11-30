@@ -211,8 +211,9 @@ static void claim_proxy_finaliser(lua_State *to, ProxyFinaliser *pf) {
 			pf->dead = true;
 			lua_pop(to, 2); // the nil and the RemoteProxy table
 			claim_proxy_finaliser(to, pf);
+		} else {
+			lua_remove(to, -2);
 		}
-		lua_remove(to, -2);
 		// [rp]
 	}
 }

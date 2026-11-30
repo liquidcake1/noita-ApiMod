@@ -75,6 +75,7 @@ local setmetatable = setmetatable
 local table = table
 local tostring = tostring
 local type = type
+local ModSettingGet = ModSettingGet
 
 local POLLNET_RESULT_CODES = {
   [0] = "invalid_handle",
@@ -180,6 +181,7 @@ local function format_headers(headers)
 end
 
 function socket_mt:http_get(url, headers, ret_body_only)
+  check_url(url)
   headers = format_headers(headers or "")
   ret_body_only = not not ret_body_only
   return _open(
@@ -192,6 +194,7 @@ function socket_mt:http_get(url, headers, ret_body_only)
 end
 
 function socket_mt:http_post(url, headers, body, ret_body_only)
+  check_url(url)
   body = body or ""
   headers = format_headers(headers or {
     ["content-type"] = "application/x-www-form-urlencoded"
@@ -209,14 +212,17 @@ function socket_mt:http_post(url, headers, body, ret_body_only)
 end
 
 function socket_mt:open_ws(url)
+  check_url(url)
   return _open(self, pollnet.pollnet_open_ws, url)
 end
 
 function socket_mt:open_tcp(addr)
+  check_addr(addr)
   return _open(self, pollnet.pollnet_open_tcp, addr)
 end
 
 function socket_mt:serve_http(addr)
+  check_addr(addr)
   self.is_http_server = true
   return _open(self, pollnet.pollnet_serve_http, addr)
 end
@@ -236,16 +242,19 @@ function socket_mt:remove_virtual_file(filename)
 end
 
 function socket_mt:listen_ws(addr, callback)
+  check_listen(addr)
   if callback then self:on_connection(callback) end
   return _open(self, pollnet.pollnet_listen_ws, addr)
 end
 
 function socket_mt:listen_tcp(addr, callback)
+  check_listen(addr)
   if callback then self:on_connection(callback) end
   return _open(self, pollnet.pollnet_listen_tcp, addr)
 end
 
 function socket_mt:serve_dynamic_http(addr, keep_alive, callback)
+  check_listen(addr)
   if callback then self:on_connection(callback) end
   return _open(self, pollnet.pollnet_serve_dynamic_http, addr, keep_alive or false)
 end
