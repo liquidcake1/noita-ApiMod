@@ -323,6 +323,9 @@ static void export_top_n(lua_State *from, lua_State *to, int count) {
 }
 
 static void claim_from(lua_State *to, lua_State *from, int count) {
+	// 20 is arbitrary slack; we need 5 to cover claim_proxy_finaliser by
+	// author's count, but 15 more is cheap, and better safe than sorry.
+	lua_checkstack(to, count + 20);
 	for(int i=-count; i<0; i++) {
 		if (DEBUG) fprintf(stderr, "Before claim, stack is length %i/%i.\n", lua_gettop(to), lua_gettop(from));
 		claim_index(to, from, i);
@@ -342,6 +345,10 @@ static void export_to_registry(lua_State *from, lua_State *to, int index_of_tabl
 	if (DEBUG) fprintf(stderr, "export_to_registry: Table is %i; stack is %i.\n", index_of_table, lua_gettop(from));
 	size_t offset = index_of_table;
 	size_t nret = lua_gettop(from) - index_of_table;
+	// 20 is arbitrary stack; the worst case is where claim_proxy_finaliser
+	// needs to ensure_remote_proxy_metatable, which seems to need 6, so we
+	// are well clear.
+	lua_checkstack(from, nret + 20);
 	lua_pushinteger(from, 1);
 	lua_pushinteger(from, nret);
 	lua_rawset(from, index_of_table);
@@ -374,6 +381,9 @@ static void claim_from_registry(lua_State *to, lua_State *from) {
 	lua_pushinteger(from, 1);
 	lua_rawget(from, -2);
 	int nret = lua_tointeger(from, -1);
+	// 20 is arbitrary slack; we need 5 to cover claim_proxy_finaliser by
+	// author's count, but 15 more is cheap, and better safe than sorry.
+	lua_checkstack(to, nret + 20);
 	lua_pop(from, 1);
 	if (DEBUG) fprintf(stderr, "claim_from_registry: Length is %i.\n", nret);
 	for(size_t i=1; i <= nret; i++) {
