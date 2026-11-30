@@ -72,10 +72,98 @@ local ipairs = ipairs
 local pairs = pairs
 local print = print
 local setmetatable = setmetatable
+local string = string
 local table = table
 local tostring = tostring
 local type = type
 local ModSettingGet = ModSettingGet
+
+local function parse_listen(addr)
+  local port = nil
+  local port_pos = addr:find(":", 1, true)
+  if port_pos then
+    port = addr:sub(port_pos + 1)
+    addr = addr:sub(1, port_pos - 1)
+  end
+  if addr:sub(1, 7) == "LISTEN:" then
+    return true, addr:sub(8), port
+  else
+    return false, addr, port
+  end
+end
+
+local function get_whitelist()
+  -- Why doesn't this work? It just seems to get the original default value...
+  -- return ModSettingGet("ApiMod-pollnet.connection_whitelist")
+  return "localhost *.onlywands.com"
+end
+
+local function check_addr(orig_addr)
+  listen_addr, addr, port_addr = parse_listen(orig_addr)
+  if port_addr == nil then
+    error("No port in connect address " .. orig_addr)
+  end
+  local whitelist = get_whitelist()
+  print("Checking patterns " .. whitelist)
+  for pattern in whitelist:gmatch("[^%s]+") do
+    print("Checking " .. pattern)
+    listen_pattern, pattern, port_pattern = parse_listen(pattern)
+    local pos_addr = 1
+    local pos_pattern = 1
+    if listen_addr ~= listen_pattern then
+      print("Listen mismatch (need " .. tostring(listen_pattern) .. ", got " .. tostring(listen_addr) .. ")")
+      -- pass
+    elseif port_pattern ~= nil and port_pattern ~= port_addr then
+      print("Port mismatch (need " .. port_pattern .. ", got " .. port_addr .. ")")
+      -- pass
+    elseif pattern:sub(1, 2) == "*." then
+      if addr:sub(addr:len() - pattern:len() + 1, pattern:len() - 1) == pattern:sub(2) then
+        -- With the dot
+        return true
+      elseif addr == pattern:sub(3) then
+        -- Plain
+        return true
+      end
+      print("Wildcard mismatch (need " .. pattern .. ", got " .. addr .. ")")
+    elseif pattern == addr then
+      return true
+    else
+      print("Plain mismatch (need " .. pattern .. ", got " .. addr .. ")")
+    end
+  end
+  error("Attempt to connect to address not in whitelist: " .. orig_addr)
+end
+
+local function check_listen(addr)
+  return check_addr("LISTEN:" .. addr)
+end
+
+local function check_url(orig_url, prefix)
+  local port
+  local addr = orig_url
+  if addr:sub(1, prefix:len()) ~= prefix then
+    error("Unknown addr scheme in " .. orig_url)
+  end
+  addr = addr:sub(prefix:len() + 1)
+  if addr:sub(1, 3) == "://" then
+    addr = addr:sub(4)
+    port = "80"
+  elseif addr:sub(1, 4) == "s://" then
+    addr = addr:sub(5)
+    port = "443"
+  else
+    error("Unknown addr scheme in " .. orig_url)
+  end
+  local slash = addr:find("/")
+  if slash ~= nil then
+    addr = addr:sub(1, slash - 1)
+  end
+  local port_pos = addr:find(":")
+  if port_pos == nil then
+    addr = addr .. ":" .. port
+  end
+  return check_addr(addr)
+end
 
 local POLLNET_RESULT_CODES = {
   [0] = "invalid_handle",
@@ -181,7 +269,7 @@ local function format_headers(headers)
 end
 
 function socket_mt:http_get(url, headers, ret_body_only)
-  check_url(url)
+  check_url(url, "http")
   headers = format_headers(headers or "")
   ret_body_only = not not ret_body_only
   return _open(
@@ -194,7 +282,7 @@ function socket_mt:http_get(url, headers, ret_body_only)
 end
 
 function socket_mt:http_post(url, headers, body, ret_body_only)
-  check_url(url)
+  check_url(url, "http")
   body = body or ""
   headers = format_headers(headers or {
     ["content-type"] = "application/x-www-form-urlencoded"
@@ -212,7 +300,7 @@ function socket_mt:http_post(url, headers, body, ret_body_only)
 end
 
 function socket_mt:open_ws(url)
-  check_url(url)
+  check_url(url, "ws")
   return _open(self, pollnet.pollnet_open_ws, url)
 end
 

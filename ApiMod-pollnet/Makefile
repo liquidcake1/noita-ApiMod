@@ -32,7 +32,7 @@ pollnet.dll: $(RUST_SOURCES)
 check_sha256sums: .PHONY
 	sha256sum --check sha256sums
 
-PACKAGE_CONTENTS=mod/init.lua mod/mod.xml pollnet.dll
+PACKAGE_CONTENTS=mod/init.lua mod/settings.lua mod/mod.xml pollnet.dll
 
 sha256sums: $(PACKAGE_CONTENTS)
 	sha256sum $(PACKAGE_CONTENTS) > sha256sums

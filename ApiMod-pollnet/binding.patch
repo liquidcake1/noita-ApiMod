@@ -23,7 +23,7 @@
 < sockethandle_t pollnet_serve_static_http(pollnet_ctx* ctx, const char* addr, const char* serve_dir);
 45d37
 < void pollnet_sleep_ms(uint32_t milliseconds);
-75a68,78
+75a68,167
 > -- Save any globals we need, so the clear later doesn't break us.
 > local assert = assert
 > local error = error
@@ -31,11 +31,100 @@
 > local pairs = pairs
 > local print = print
 > local setmetatable = setmetatable
+> local string = string
 > local table = table
 > local tostring = tostring
 > local type = type
+> local ModSettingGet = ModSettingGet
 > 
-94,104c97,134
+> local function parse_listen(addr)
+>   local port = nil
+>   local port_pos = addr:find(":", 1, true)
+>   if port_pos then
+>     port = addr:sub(port_pos + 1)
+>     addr = addr:sub(1, port_pos - 1)
+>   end
+>   if addr:sub(1, 7) == "LISTEN:" then
+>     return true, addr:sub(8), port
+>   else
+>     return false, addr, port
+>   end
+> end
+> 
+> local function get_whitelist()
+>   -- Why doesn't this work? It just seems to get the original default value...
+>   -- return ModSettingGet("ApiMod-pollnet.connection_whitelist")
+>   return "localhost *.onlywands.com"
+> end
+> 
+> local function check_addr(orig_addr)
+>   listen_addr, addr, port_addr = parse_listen(orig_addr)
+>   if port_addr == nil then
+>     error("No port in connect address " .. orig_addr)
+>   end
+>   local whitelist = get_whitelist()
+>   print("Checking patterns " .. whitelist)
+>   for pattern in whitelist:gmatch("[^%s]+") do
+>     print("Checking " .. pattern)
+>     listen_pattern, pattern, port_pattern = parse_listen(pattern)
+>     local pos_addr = 1
+>     local pos_pattern = 1
+>     if listen_addr ~= listen_pattern then
+>       print("Listen mismatch (need " .. tostring(listen_pattern) .. ", got " .. tostring(listen_addr) .. ")")
+>       -- pass
+>     elseif port_pattern ~= nil and port_pattern ~= port_addr then
+>       print("Port mismatch (need " .. port_pattern .. ", got " .. port_addr .. ")")
+>       -- pass
+>     elseif pattern:sub(1, 2) == "*." then
+>       if addr:sub(addr:len() - pattern:len() + 1, pattern:len() - 1) == pattern:sub(2) then
+>         -- With the dot
+>         return true
+>       elseif addr == pattern:sub(3) then
+>         -- Plain
+>         return true
+>       end
+>       print("Wildcard mismatch (need " .. pattern .. ", got " .. addr .. ")")
+>     elseif pattern == addr then
+>       return true
+>     else
+>       print("Plain mismatch (need " .. pattern .. ", got " .. addr .. ")")
+>     end
+>   end
+>   error("Attempt to connect to address not in whitelist: " .. orig_addr)
+> end
+> 
+> local function check_listen(addr)
+>   return check_addr("LISTEN:" .. addr)
+> end
+> 
+> local function check_url(orig_url, prefix)
+>   local port
+>   local addr = orig_url
+>   if addr:sub(1, prefix:len()) ~= prefix then
+>     error("Unknown addr scheme in " .. orig_url)
+>   end
+>   addr = addr:sub(prefix:len() + 1)
+>   if addr:sub(1, 3) == "://" then
+>     addr = addr:sub(4)
+>     port = "80"
+>   elseif addr:sub(1, 4) == "s://" then
+>     addr = addr:sub(5)
+>     port = "443"
+>   else
+>     error("Unknown addr scheme in " .. orig_url)
+>   end
+>   local slash = addr:find("/")
+>   if slash ~= nil then
+>     addr = addr:sub(1, slash - 1)
+>   end
+>   local port_pos = addr:find(":")
+>   if port_pos == nil then
+>     addr = addr .. ":" .. port
+>   end
+>   return check_addr(addr)
+> end
+> 
+94,104c186,223
 < local function init_ctx_hack_static()
 <   if _ctx then return end
 <   _ctx = pollnet.pollnet_get_or_init_static()
@@ -86,19 +175,19 @@
 >   -- a remote mod could add methods of their own to the socket and store data
 >   -- in it, but everything would need proxying twice to run them.
 >   return setmetatable(fake_obj, {__index = forced_mt, __apimod_settable = false})
-109c139
+109c228
 <   return setmetatable({}, {__index = socket_mt})
 ---
 >   return force_obj({}, socket_mt)
-112c142
+112c231
 < function socket_mt:_from_handle(handle)
 ---
 > local function _from_handle(self, handle)
-120c150
+120c239
 < function socket_mt:_open(opener, ...)
 ---
 > local function _open(self, opener, ...)
-152,174d181
+152,174d270
 < local function parse_headers(headers_str)
 <   local headers = {}
 <   for line in headers_str:gmatch("[^\n]+") do
@@ -122,29 +211,36 @@
 <   return method, path, queries
 < end
 < 
-178c185,186
+175a272
+>   check_url(url, "http")
+178c275,276
 <   return self:_open(
 ---
 >   return _open(
 >     self,
-192c200,201
+186a285
+>   check_url(url, "http")
+192c291,292
 <   return self:_open(
 ---
 >   return _open(
 >     self,
-203c212
+203c303,304
 <   return self:_open(pollnet.pollnet_open_ws, url)
 ---
+>   check_url(url, "ws")
 >   return _open(self, pollnet.pollnet_open_ws, url)
-207c216
+207c308,309
 <   return self:_open(pollnet.pollnet_open_tcp, addr)
 ---
+>   check_addr(addr)
 >   return _open(self, pollnet.pollnet_open_tcp, addr)
-210c219
+210c312,313
 < function socket_mt:serve_http(addr, dir)
 ---
 > function socket_mt:serve_http(addr)
-212,216c221
+>   check_addr(addr)
+212,216c315
 <   if dir and dir ~= "" then
 <     return self:_open(pollnet.pollnet_serve_static_http, addr, dir)
 <   else
@@ -152,24 +248,30 @@
 <   end
 ---
 >   return _open(self, pollnet.pollnet_serve_http, addr)
-235c240
+233a333
+>   check_listen(addr)
+235c335
 <   return self:_open(pollnet.pollnet_listen_ws, addr)
 ---
 >   return _open(self, pollnet.pollnet_listen_ws, addr)
-240c245
+238a339
+>   check_listen(addr)
+240c341
 <   return self:_open(pollnet.pollnet_listen_tcp, addr)
 ---
 >   return _open(self, pollnet.pollnet_listen_tcp, addr)
-245c250
+243a345
+>   check_listen(addr)
+245c347
 <   return self:_open(pollnet.pollnet_serve_dynamic_http, addr, keep_alive or false)
 ---
 >   return _open(self, pollnet.pollnet_serve_dynamic_http, addr, keep_alive or false)
-300c305,306
+300c402,403
 <     local client_sock = Socket():_from_handle(client_handle)
 ---
 >     local client_sock = Socket()
 >     _from_handle(client_sock, client_handle)
-372,465c378,382
+372,465c475,479
 < local function sleep_ms(ms)
 <   pollnet.pollnet_sleep_ms(ms)
 < end
@@ -270,11 +372,11 @@
 > -- (it involves changing coroutines, which you can't do over a C boundary), and
 > -- is pure anyway. We don't expose init as that happens automatically, or
 > -- shutdown because we never want to (let ffi.gc handle that).
-468,470d384
+468,470d481
 <   init = init_ctx,
 <   init_hack_static = init_ctx_hack_static,
 <   shutdown = shutdown_ctx, 
-472,479c386
+472,479c483
 <   Reactor = Reactor,
 <   pollnet = pollnet,
 <   nanoid = get_nanoid,
@@ -285,7 +387,7 @@
 <   wrap_req_handler = wrap_req_handler
 ---
 >   nanoid = get_nanoid,  -- Not useful, but harmless to expose.
-493a401,426
+493a498,523
 >   end -- end pollnet wrapper function
 >   ApiMod.register("pollnet", pollnet_binding())
 > end
