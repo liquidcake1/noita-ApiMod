@@ -29,7 +29,7 @@ void *check_userdata(lua_State *raise_errors_in, lua_State *L, int idx, void *ta
 	return ud;
 }
 
-// After a cpcall in from, grab and pop its error, clean it out and then raise it as our own error.
+// After a cpcall in ran_in, grab and pop its error, clean it out and then raise it as our own error.
 // raise_to is the current protected context; ran_in is the one that returned.
 void handle_error_from(lua_State *raise_to, lua_State *ran_in, int retval) {
 	if (DEBUG) fprintf(stderr, "handle_error_from: retval is %i\n", retval);
