@@ -155,6 +155,11 @@ static void create_weak_proxy_lookup_table(lua_State *to) {
 
 // Put on top of stack of to a (real) RemoteProxy pointing to pf
 static void claim_proxy_finaliser(lua_State *to, ProxyFinaliser *pf) {
+	// Possibilities:
+	// * Everything is alive. Good.
+	// * The local RemoteProxy lost its last reference, so the weaktable no longer allows us to retrieve it, but the RP was not gc'ed yet. In this case, we can just rebind.
+	// * The local RemoteProxy was fully gc'ed after the ProxyFinaliser was looked up, but was only queued for GC before. This is bad; how can we know given two dead objects if the remote state still exists?? Actually, if we're claiming from it, we are in pcall_transfer; of course it exists as we just called it! The RemoteProxy cleanup unbinds the entire upstream framework and we have no reference to the object we need to export. We need to pre-claim all RemoteProxy/ProxyFinaliser pairs from the remote in claim_from* BEFORE we do any gc-stepping operation. So: No GC may happen between export and claim. Perhaps just LUA_GCSTOP??
+	// * There never was a local RemoteProxy, so we just need to bind another.
 	if (pf->dead && pf->proxy == NULL) {
 		if (DEBUG) fprintf(stderr, "Before lua_newuserdata, stack is %i.\n", lua_gettop(to));
 		// It's new; make a new RemoteProxy.
@@ -188,6 +193,10 @@ static void claim_proxy_finaliser(lua_State *to, ProxyFinaliser *pf) {
 		pf->dead = false;
 		// [rp]
 	} else if (pf->dead) {
+		// The remote has torn down everything!!!
+		// This could happen if gc deletes our RemoteProxy during the claim phase. That's fine; we can ask for another.
+		// This could also happen if the remote state is being destroyed. That's bad; the remote lua_State* pointer may be invalid!
+		// We cannot directly tell the difference, though if that state is calling us, it's alive, and if we called it, it's no more dead.
 		lua_pushstring(to, "claim_proxy_finaliser: ProxyFinaliser is dead! This should be impossible; something is super wrong.");
 		lua_error(to);
 		return; // Unreachable
@@ -198,7 +207,7 @@ static void claim_proxy_finaliser(lua_State *to, ProxyFinaliser *pf) {
 		lua_rawget(to, LUA_REGISTRYINDEX);
 		// Table MUST exist as we made it with the proxy!!
 		lua_pushlightuserdata(to, pf->proxy);
-		lua_rawget(to, -2);
+		lua_rawget(to, -2);  // reference to RemoteProxy -> real RemoteProxy or nil
 		// [RemoteProxy lookup table, rp?]
 		if (lua_isnil(to, -1)) {
 			if (DEBUG) fprintf(stderr, "RemoteProxy %p in %p (%p) is dead but not yet collected.\n", pf->proxy, to, get_main_thread(to, to));
