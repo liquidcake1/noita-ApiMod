@@ -16,7 +16,7 @@ repeat
 		else
 			s = tostring(fun)
 		end
-		expected = {"prepend", nil, 1, 1.0e20, fun, tab}
+		local expected = {"prepend", nil, 1, 1.0e20, fun, tab}
 		local ret = {fun(nil, 1, 1.0e20, fun, tab)}
 		for i, v in pairs(expected) do
 			assert(expected[i] == ret[i], i .. " expected " .. tostring(expected[i]) .. " got " .. tostring(ret[i]))
@@ -29,4 +29,8 @@ repeat
 	assert(ApiMod.get("01_export_collectgarbage")())
 	collectgarbage()
 	i = i + 1
+until i > 10000
+repeat
+	ApiMod.get("01_export_function")
+	ApiMod.get("01_export_table")
 until i > 10000
