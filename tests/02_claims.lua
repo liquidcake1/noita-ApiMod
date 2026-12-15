@@ -23,11 +23,16 @@ repeat
 		end
 		if tab["export"] ~= nil then
 			tab["export"]()
+			tab["export"] = nil
+		else
+			local a = 1
+			tab["export"] = function () a = a + 1 end
 		end
-		tab["export"] = function () end
 	end
 	assert(ApiMod.get("01_export_collectgarbage")())
-	collectgarbage()
+	if i / 1000 % 2 == 0 then
+		collectgarbage()
+	end
 	i = i + 1
 until i > 10000
 repeat
