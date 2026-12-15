@@ -10,7 +10,7 @@
 static RemoteProxy *check_remote_proxy(lua_State *raise_errors_in, lua_State *L, int idx) {
 	RemoteProxy *rp = (RemoteProxy *)check_userdata(raise_errors_in, L, idx, &REMOTE_PROXY_METATABLE_KEY);
 	if (rp->dead) {
-		if (DEBUG) fprintf(stderr, "Lua error raising: check_remote_proxy: Proxy is dead (host lua_State has been finalised).\n");
+		DBG(PROXY, ERROR, "Lua error raising: check_remote_proxy: Proxy %p is dead (host lua_State has been finalised).\n", rp);
 		lua_pushstring(raise_errors_in, "check_remote_proxy: Proxy is dead (host lua_State has been finalised).");
 		lua_error(raise_errors_in);
 	}
@@ -28,7 +28,7 @@ static void remote_proxy_inner(lua_State *to, lua_CFunction func, int nargs, int
 // Params: [table, key]
 // Return: [value]
 static int remote_proxy__index_inner(lua_State *from) {
-	if (DEBUG) printf("remote_proxy__index_inner %i\n", lua_gettop(from));
+	DBG(PROXY, TRACE, "remote_proxy__index_inner %i\n", lua_gettop(from));
 	lua_gettable(from, 1);
 	lua_remove(from, 1); // Remove the table from the stack, just to be clean.
 	return 1;
@@ -38,10 +38,10 @@ static int remote_proxy__index_inner(lua_State *from) {
 // Params: [rp for table, key]
 // Return: [transfer(table[transfer(key)])]
 static int remote_proxy__index(lua_State *to) {
-	if (DEBUG) printf("remote_proxy__index\n");
+	DBG(PROXY, DEBUG, "remote_proxy__index in %p\n", to);
 	if (lua_gettop(to) != 2) {
 		lua_checkstack(to, 1);
-		if (DEBUG) fprintf(stderr, "Lua error raising: remote_proxy__index: Wrong number of args\n");
+		DBG(PROXY, ERROR, "Lua error raising: remote_proxy__index: Wrong number of args\n");
 		lua_pushstring(to, "remote_proxy__index: Wrong number of args");
 		lua_error(to);
 	}
@@ -53,7 +53,7 @@ static int remote_proxy__index(lua_State *to) {
 // Params: [table, key, val]
 // Return: []
 static int remote_proxy__newindex_inner(lua_State *from) {
-	if (DEBUG) printf("remote_proxy__newindex_inner\n");
+	DBG(PROXY, TRACE, "remote_proxy__newindex_inner\n");
 	// Reasonably, we shouldn't get a call except from
 	// remote_proxy__newindex, which guarantees a stack of exactly 3.
 	// We're using absolute indexes though, so let's just be safe.
@@ -83,7 +83,7 @@ static int remote_proxy__newindex_inner(lua_State *from) {
 // Params: [rp for func, arg1, ..., argn]
 // Return: [transfer(table[transfer(key)])]
 static int remote_proxy__newindex(lua_State *to) {
-	if (DEBUG) printf("remote_proxy__newindex\n");
+	DBG(PROXY, DEBUG, "remote_proxy__newindex in %p\n", to);
 	int nargs = lua_gettop(to) - 1;
 	remote_proxy_inner(to, remote_proxy__newindex_inner, nargs + 1, 0);
 	return lua_gettop(to);
@@ -93,7 +93,7 @@ static int remote_proxy__newindex(lua_State *to) {
 // Params: [func, arg1, ..., argn]
 // Return: [ret1, ..., retn]
 static int remote_proxy__call_inner(lua_State *from) {
-	if (DEBUG) printf("remote_proxy__call_inner\n");
+	DBG(PROXY, TRACE, "remote_proxy__call_inner\n");
 	int nargs = lua_gettop(from) - 1;
 	lua_call(from, nargs, LUA_MULTRET);
 	return lua_gettop(from); // return everything
@@ -103,7 +103,7 @@ static int remote_proxy__call_inner(lua_State *from) {
 // Params: [rp for func, arg1, ..., argn]
 // Return: [transfer(table[transfer(key)])]
 static int remote_proxy__call(lua_State *to) {
-	if (DEBUG) printf("remote_proxy__call\n");
+	DBG(PROXY, DEBUG, "remote_proxy__call in %p\n", to);
 	int nargs = lua_gettop(to) - 1;
 	remote_proxy_inner(to, remote_proxy__call_inner, nargs + 1, LUA_MULTRET);
 	return lua_gettop(to);
@@ -120,6 +120,7 @@ void ensure_remote_proxy_metatable(lua_State *to) {
 	lua_pushlightuserdata(to, &REMOTE_PROXY_METATABLE_KEY);
 	lua_rawget(to, LUA_REGISTRYINDEX);
 	if (lua_isnil(to, -1)) {
+		DBG(LIFECYCLE, INFO, "ensure_remote_proxy_metatable: creating in %p\n", to);
 		lua_pop(to, 1);
 		lua_newtable(to);
 		lua_pushstring(to, "__gc");
@@ -155,6 +156,7 @@ void ensure_proxy_finaliser_metatable(lua_State *from) {
 	lua_pushlightuserdata(from, &PROXY_FINALISER_METATABLE_KEY);
 	lua_rawget(from, LUA_REGISTRYINDEX);
 	if (lua_isnil(from, -1)) {
+		DBG(LIFECYCLE, INFO, "ensure_proxy_finaliser_metatable: creating in %p\n", from);
 		lua_pop(from, 1);
 		lua_newtable(from);
 		lua_pushstring(from, "__gc");

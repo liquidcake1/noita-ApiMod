@@ -38,13 +38,13 @@ static int (*orig_luaopen_debug)(lua_State*) = NULL;
 static int (*orig_luaopen_string)(lua_State*) = NULL;
 static lua_State *our_lua_newstate(lua_Alloc f, void *ud) {
 	lua_State *L = orig_lua_newstate(f, ud);
-	if (DEBUG) fprintf(stderr, "lua_newstate called -> %p!\n", L);
+	DBG(HOOKS, INFO, "lua_newstate called -> %p!\n", L);
 	set_main_thread(L);
 	luaL_register(L, "ApiMod", ApiMod_funcs);
 	return L;
 }
 static void our_luaL_openlib(lua_State *L, const char *libname, const luaL_Reg *l, int nup) {
-	if (DEBUG) fprintf(stderr, "luaL_openlib %s called!\n", libname);
+	DBG(HOOKS, TRACE, "luaL_openlib %s called!\n", libname);
 	int allowed = 0;
 	if (libname == NULL) {
 		allowed = 1;
@@ -63,7 +63,7 @@ static void our_luaL_openlib(lua_State *L, const char *libname, const luaL_Reg *
 	}
 }
 static int our_luaopen_base(lua_State *L) {
-	if (DEBUG) fprintf(stderr, "luaopen_base called!\n");
+	DBG(HOOKS, TRACE, "luaopen_base called!\n");
 	int ret = orig_luaopen_base(L);
 	if (!unsafe_allowed) {
 		// Honestly this is probably somewhat safe, but Noita strips it
@@ -107,31 +107,34 @@ static int our_luaopen_base(lua_State *L) {
 	return ret;
 }
 static int our_luaopen_io(lua_State *L) {
-	if (DEBUG) fprintf(stderr, "luaopen_io called!\n");
 	if (unsafe_allowed) {
+		DBG(HOOKS, TRACE, "luaopen_io called!\n");
 		return orig_luaopen_io(L);
 	} else {
+		DBG(HOOKS, INFO, "luaopen_io suppressed!\n");
 		return 0;
 	}
 }
 static int our_luaopen_os(lua_State *L) {
-	if (DEBUG) fprintf(stderr, "luaopen_os called!\n");
 	if (unsafe_allowed) {
+		DBG(HOOKS, TRACE, "luaopen_os called!\n");
 		return orig_luaopen_os(L);
 	} else {
+		DBG(HOOKS, INFO, "luaopen_os suppressed!\n");
 		return 0;
 	}
 }
 static int our_luaopen_debug(lua_State *L) {
-	if (DEBUG) fprintf(stderr, "luaopen_debug called!\n");
 	if (unsafe_allowed) {
+		DBG(HOOKS, TRACE, "luaopen_debug called!\n");
 		return orig_luaopen_debug(L);
 	} else {
+		DBG(HOOKS, INFO, "luaopen_debug suppressed!\n");
 		return 0;
 	}
 }
 static int our_luaopen_string(lua_State *L) {
-	if (DEBUG) fprintf(stderr, "luaopen_string called!\n");
+	DBG(HOOKS, TRACE, "luaopen_string called!\n");
 	int ret = orig_luaopen_string(L);
 	if (!unsafe_allowed) {
 		// string.dump allows access to bytecode. Since a mod has no
@@ -163,6 +166,7 @@ static const char *add_hook() {
 	void *module_luaopen_debug = GetProcAddress(lua, "luaopen_debug");
 	void *module_luaopen_string = GetProcAddress(lua, "luaopen_string");
 	if ((module_lua_newstate == NULL) || (module_luaL_openlib == NULL) || (module_luaopen_base == NULL) || (module_luaopen_io == NULL) || (module_luaopen_os == NULL) || (module_luaopen_debug == NULL) || (module_luaopen_string == NULL)) {
+		DBG(HOOKS, ERROR, "Missing function to hook\n");
 		return "Couldn't find C function to hook";
 	}
 	if ((status = (
@@ -176,25 +180,28 @@ static const char *add_hook() {
 		MH_CreateHook(module_luaopen_string, our_luaopen_string, (LPVOID*)&orig_luaopen_string) ||
 		MH_EnableHook(MH_ALL_HOOKS)
 	))) {
-		fprintf(stderr, "Hook failed\n");
+		DBG(HOOKS, ERROR, "Hook failed: %s\n", MH_StatusToString(status));
 		return MH_StatusToString(status);
 	}
-	fprintf(stderr, "Hook succeeded!\n");
+	DBG(HOOKS, INFO, "Hook succeeded!\n");
 	return NULL;
 }
 
 static int cleanup(lua_State *L) {
-	unsafe_allowed = 1;
-	fprintf(stderr, "UNSAFE MODS ENABLED\n");
+	if (!unsafe_allowed) {
+		unsafe_allowed = 1;
+		DBG(HOOKS, INFO, "UNSAFE MODS ENABLED\n");
+	}
 	if (ApiMod_registry_state != NULL) {
-		if (DEBUG) fprintf(stderr, "cleanup in %lx\n", (long)L);
+		DBG(HOOKS, TRACE, "cleanup in %p for %p\n", L, ApiMod_registry_state);
 		lua_close(ApiMod_registry_state);
 		ApiMod_registry_state = NULL;
-		if (DEBUG) fprintf(stderr, "cleanup done %lx\n", (long)L);
+		DBG(HOOKS, TRACE, "cleanup done in %p for %p\n", L, ApiMod_registry_state);
+		return 0;
+	} else {
+		DBG(HOOKS, TRACE, "skip cleanup in %p\n", L);
 		return 0;
 	}
-	if (DEBUG) fprintf(stderr, "skip cleanup in %lx\n", (long)L);
-	return 0;
 }
 
 static void make_finaliser(lua_State *L) {
@@ -229,13 +236,14 @@ static int initialise(lua_State *L) {
 
 static int disable_unsafe(lua_State *L) {
 	unsafe_allowed = 0;
-	fprintf(stderr, "UNSAFE MODS DISABLED\n");
+	DBG(HOOKS, INFO, "UNSAFE MODS DISABLED\n");
 	return 0;
 }
 
 static const luaL_Reg funcs[] = { {"initialise", initialise}, {"disable_unsafe", disable_unsafe}, {NULL, NULL} };
 
 __declspec(dllexport) int luaopen_api_mod(lua_State *L) {
+	DBG(HOOKS, INFO, "luaopen_api_mod\n");
 	luaL_register(L, "ApiMod", ApiMod_funcs);
 	lua_pop(L, 1);
 	lua_newtable(L);

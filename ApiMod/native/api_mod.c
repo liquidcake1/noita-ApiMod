@@ -98,6 +98,7 @@ static int ApiMod_register(lua_State *L) {
 	luaL_checkstring(L, 1);
 	luaL_checkany(L, 2);
 	lua_settop(L, 2);
+	DBG(APIMOD, TRACE, "About to call ApiMod_register for %s!\n", lua_tostring(L, 1));
 	pcall_transfer(L, ApiMod_registry_state, ApiMod_register_inner, 2, 0);
 	return 0;
 }
@@ -118,7 +119,7 @@ static int ApiMod_get(lua_State *L) {
 	}
 	luaL_checkstring(L, 1);
 	lua_settop(L, 1);
-	if (DEBUG) fprintf(stderr, "About to call ApiMod_get!\n");
+	DBG(APIMOD, TRACE, "About to call ApiMod_get for %s!\n", lua_tostring(L, 1));
 	pcall_transfer(L, ApiMod_registry_state, ApiMod_get_inner, 1, 1);
 	return 1;
 }

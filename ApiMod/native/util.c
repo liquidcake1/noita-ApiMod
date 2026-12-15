@@ -8,12 +8,12 @@
 void *check_userdata(lua_State *raise_errors_in, lua_State *L, int idx, void *table_key) {
 	void *ud = lua_touserdata(L, idx);
 	if (ud == NULL) {
-		if (DEBUG) fprintf(stderr, "Lua error raising: check_userdata: Param must be lua_State *\n");
+		DBG(UTIL, TRACE, "Lua error raising: check_userdata: Param must be lua_State *\n");
 		lua_pushstring(raise_errors_in, "check_userdata: Param must be lua_State *");
 		lua_error(raise_errors_in);
 	}
 	if (lua_getmetatable(L, idx) == 0) {
-		if (DEBUG) fprintf(stderr, "Lua error raising: check_userdata: No metatable\n");
+		DBG(UTIL, TRACE, "Lua error raising: check_userdata: No metatable\n");
 		lua_pushstring(raise_errors_in, "check_userdata: No metatable");
 		lua_error(raise_errors_in);
 	}
@@ -21,7 +21,7 @@ void *check_userdata(lua_State *raise_errors_in, lua_State *L, int idx, void *ta
 	lua_rawget(L, LUA_REGISTRYINDEX);
 	if (!lua_rawequal(L, -1, -2)) {
 		lua_pop(L, 2);
-		if (DEBUG) fprintf(stderr, "Lua error raising: check_userdata: Wrong metatable (type is incorrect)\n");
+		DBG(UTIL, TRACE, "Lua error raising: check_userdata: Wrong metatable (type is incorrect)\n");
 		lua_pushstring(raise_errors_in, "check_userdata: Wrong metatable (type is incorrect)");
 		lua_error(raise_errors_in);
 	}
@@ -32,7 +32,7 @@ void *check_userdata(lua_State *raise_errors_in, lua_State *L, int idx, void *ta
 // After a cpcall in ran_in, grab and pop its error, clean it out and then raise it as our own error.
 // raise_to is the current protected context; ran_in is the one that returned.
 void handle_error_from(lua_State *raise_to, lua_State *ran_in, int retval) {
-	if (DEBUG) fprintf(stderr, "handle_error_from: retval is %i\n", retval);
+	DBG(UTIL, TRACE, "handle_error_from: retval is %i\n", retval);
 	if (retval != 0) {
 		// raise_to: [...], ran_in: [..., error_str]
 		size_t len;
@@ -43,7 +43,7 @@ void handle_error_from(lua_State *raise_to, lua_State *ran_in, int retval) {
 		bool t_owned = false;
 		if (lua_type(ran_in, -1) == LUA_TSTRING) {
 			const char *s = lua_tolstring(ran_in, -1, &len);
-			if (DEBUG) fprintf(stderr, "handle_error_from: Error is %s\n", s);
+			DBG(UTIL, TRACE, "handle_error_from: Error is %s\n", s);
 
 			// Do a little dance so that we don't leak onto ran_in's stack.
 			t_owned = true;
@@ -52,13 +52,13 @@ void handle_error_from(lua_State *raise_to, lua_State *ran_in, int retval) {
 				// Well, we tried. Probably this fails too, as we're going to try to allocate that string, but it's Lua's problem at that point.
 				lua_pop(ran_in, 1);
 				lua_checkstack(raise_to, 1);
-				if (DEBUG) fprintf(stderr, "Lua error raising: handle_error_from: Memory error while handling an error\n");
+				DBG(UTIL, TRACE, "Lua error raising: handle_error_from: Memory error while handling an error\n");
 				lua_pushstring(raise_to, "handle_error_from: Memory error while handling an error");
 				lua_error(raise_to);
 			}
 			memcpy(t, s, len);
 		} else {
-			if (DEBUG) fprintf(stderr, "handle_error_from: Error is of type %i\n", lua_type(ran_in, -1));
+			DBG(UTIL, TRACE, "handle_error_from: Error is of type %i\n", lua_type(ran_in, -1));
 			t = "Unknown error return in handle_error_from";
 			len = strlen(t);
 		}
@@ -66,7 +66,7 @@ void handle_error_from(lua_State *raise_to, lua_State *ran_in, int retval) {
 
 		lua_checkstack(raise_to, 1);
 		lua_pushlstring(raise_to, t, len);
-		if (DEBUG) fprintf(stderr, "Lua error raising: %s\n", t);
+		DBG(UTIL, TRACE, "Lua error raising: %s\n", t);
 		if (t_owned) {
 			// If either of the above two raise (which they could if there were a memory error), we leak. We could fix with a pcall, but TBH if we're getting memory errors, it's probably over.
 			free(t);
@@ -80,12 +80,12 @@ int RETURN_TMP_KEY; // Unique address to passaround return values using lua_cpca
 
 // cpcall func in call_in with call_from as param, re-raising errors in call_from.
 void remote_cpcall(lua_State *call_from, lua_State *call_in, lua_CFunction func) {
-	if (DEBUG) fprintf(stderr, "remote_cpcall\n");
+	DBG(UTIL, TRACE, "remote_cpcall\n");
 	handle_error_from(call_from, call_in, lua_cpcall(call_in, func, call_from));
 }
 
 void remote_pcall(lua_State *raise_errors_in, lua_State *call, int nargs, int nresults) {
-	if (DEBUG) fprintf(stderr, "remote_pcall\n");
+	DBG(UTIL, TRACE, "remote_pcall\n");
 	handle_error_from(raise_errors_in, call, lua_pcall(call, nargs, nresults, 0));
 }
 

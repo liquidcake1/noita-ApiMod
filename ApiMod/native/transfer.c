@@ -72,7 +72,7 @@
 
 // REPLACE the stack element at idx with a lightuserdata ProxyFinaliser.
 static ProxyFinaliser *create_proxy_finaliser(lua_State *from, lua_State *to, int idx) {
-	if (DEBUG) fprintf(stderr, "create_proxy_finaliser(%lx, %lx, %i).\n", (long)from, (long)to, idx);
+	DBG(LIFECYCLE, TRACE, "create_proxy_finaliser(%p, %p, %i).\n", from, to, idx);
 	if (idx < 0) {
 		idx = lua_gettop(from) + idx + 1;
 	}
@@ -80,7 +80,7 @@ static ProxyFinaliser *create_proxy_finaliser(lua_State *from, lua_State *to, in
 	lua_pushlightuserdata(from, to_main);
 	lua_rawget(from, LUA_REGISTRYINDEX);
 	if (lua_isnil(from, -1)) {
-		if (DEBUG) fprintf(stderr, "create_proxy_finaliser: need new table for to.\n");
+		DBG(LIFECYCLE, INFO, "create_proxy_finaliser: need new table for %p in %p.\n", to, from);
 		lua_pop(from, 1);
 		lua_newtable(from);
 		lua_pushlightuserdata(from, to_main);
@@ -93,11 +93,11 @@ static ProxyFinaliser *create_proxy_finaliser(lua_State *from, lua_State *to, in
 	// [table, pf?]
 	ProxyFinaliser *pf;
 	if (lua_isnil(from, -1)) {
-		if (DEBUG) fprintf(stderr, "create_proxy_finaliser: need new finaliser.\n");
+		DBG(LIFECYCLE, TRACE, "create_proxy_finaliser: need new finaliser in %p.\n", from);
 		lua_pop(from, 1);
 		lua_pushvalue(from, idx); // [table, obj]
 		pf = lua_newuserdata(from, sizeof(ProxyFinaliser));
-		if (DEBUG) fprintf(stderr, "New ProxyFinaliser is %p.\n", pf);
+		DBG(LIFECYCLE, DEBUG, "create_proxy_finaliser: New ProxyFinaliser for object in %p for %p is %p.\n", from, to, pf);
 		ensure_proxy_finaliser_metatable(from);
 		lua_setmetatable(from, -2);
 		if (pf == NULL) {
@@ -114,7 +114,7 @@ static ProxyFinaliser *create_proxy_finaliser(lua_State *from, lua_State *to, in
 		lua_rawset(from, -3);
 		lua_pop(from, 1); // Pop the table
 	} else {
-		if (DEBUG) fprintf(stderr, "create_proxy_finaliser: using existing finaliser.\n");
+		DBG(LIFECYCLE, TRACE, "create_proxy_finaliser: using existing finaliser.\n");
 		// As noted elsewhere, this path does not hold live any
 		// reference -- this finaliser corresponds to RemoteProxy
 		// object in to's state, and if that object has lost its last
@@ -146,7 +146,7 @@ static void replace_with_proxy_finaliser(lua_State *from, lua_State *to, int idx
 // for a ProxyFinaliser which can be tied to a RemoteProxy. It's the job of
 // claim_index to convert that into a RemoteProxy on the receiving end.
 static void export_index(lua_State *from, lua_State *to, int idx) {
-	if (DEBUG) fprintf(stderr, "export_index(%lx, %lx, %i)\n", (long)from, (long)to, idx);
+	DBG(TRANSFER, TRACE, "export_index(%p, %p, %i)\n", from, to, idx);
 	switch(lua_type(from, idx)) {
 	// Easy
 	case LUA_TNIL:
@@ -156,11 +156,11 @@ static void export_index(lua_State *from, lua_State *to, int idx) {
 		break;
 	// Things we must replace with our ProxyFinaliser
 	case LUA_TTABLE:
-		if (DEBUG) fprintf(stderr, "Exporting a table from %lx to %lx.\n", (long)from, (long)to);
+		DBG(TRANSFER, DEBUG, "Exporting a table from %p to %p.\n", from, to);
 		replace_with_proxy_finaliser(from, to, idx);
 		break;
 	case LUA_TFUNCTION:
-		if (DEBUG) fprintf(stderr, "Exporting a function from %lx to %lx.\n", (long)from, (long)to);
+		DBG(TRANSFER, DEBUG, "Exporting a function from %p to %p.\n", from, to);
 		replace_with_proxy_finaliser(from, to, idx);
 		break;
 	case LUA_TUSERDATA: {
@@ -178,11 +178,12 @@ static void export_index(lua_State *from, lua_State *to, int idx) {
 			// claim, we must either ask the real owner or resolve
 			// back to the real object (if to is the original
 			// owner).
+			DBG(TRANSFER, DEBUG, "Exporting a RemoteProxy %p from %p to %p.\n", lua_touserdata(from, idx), from, to);
 		} else {
 			// It's not a proxy, so this is some other userdata
 			// type. Create a proxy finaliser for it; this will
 			// be a lightuserdata on the stack.
-			if (DEBUG) fprintf(stderr, "Exporting a userdata %lx from %lx to %lx.\n", (long)lua_touserdata(from, idx), (long)from, (long)to);
+			DBG(TRANSFER, DEBUG, "Exporting a userdata %p from %p to %p.\n", lua_touserdata(from, idx), from, to);
 			replace_with_proxy_finaliser(from, to, idx);
 		}
 		break;
@@ -205,6 +206,7 @@ static void export_index(lua_State *from, lua_State *to, int idx) {
 static int REMOTE_PROXY_LOOKUP_KEY; // Unique address to use as index. Value irrelevant.
 static void create_weak_proxy_lookup_table(lua_State *to) {
 	// Create the weak proxy lookup table; it's not there!
+	DBG(LIFECYCLE, INFO, "create_weak_proxy_lookup_table in %p", to);
 	lua_newtable(to); // cache
 	lua_newtable(to); // mt
 	lua_pushstring(to, "__mode");
@@ -224,10 +226,10 @@ static void create_weak_proxy_lookup_table(lua_State *to) {
 		// found that the one we had was deleted in the last clause
 		// here), so we just need to wire a new one up.
 		if (!gc_allowed) {
-			if (DEBUG) fprintf(stderr, "claim_proxy_finaliser: New proxy with GC disallowed; skip.\n");
+			DBG(TRANSFER, TRACE, "claim_proxy_finaliser: New proxy with GC disallowed; skip.\n");
 			return false;
 		}
-		if (DEBUG) fprintf(stderr, "Before lua_newuserdata, stack is %i.\n", lua_gettop(to));
+		DBG(TRANSFER, TRACE, "Before lua_newuserdata, stack is %i.\n", lua_gettop(to));
 		// It's new; make a new RemoteProxy.
 		RemoteProxy *rp = lua_newuserdata(to, sizeof(RemoteProxy));
 		if (rp == NULL) {
@@ -235,32 +237,32 @@ static void create_weak_proxy_lookup_table(lua_State *to) {
 			lua_error(to);
 			return false; // Unreachable.
 		}
-		if (DEBUG) fprintf(stderr, "New RemoteProxy is %p.\n", rp);
+		DBG(TRANSFER, TRACE, "New RemoteProxy is %p.\n", rp);
 		rp->dead = true;
 		rp->owner = pf->owner;
 		rp->finaliser = pf;
-		if (DEBUG) fprintf(stderr, "Setting proxy of %p.\n", pf);
+		DBG(TRANSFER, TRACE, "Setting proxy of %p.\n", pf);
 		pf->proxy = rp;
-		if (DEBUG) fprintf(stderr, "Before ensure_remote_proxy_metatable, stack is %i.\n", lua_gettop(to));
+		DBG(TRANSFER, TRACE, "Before ensure_remote_proxy_metatable, stack is %i.\n", lua_gettop(to));
 		ensure_remote_proxy_metatable(to);
 		lua_setmetatable(to, -2);
-		if (DEBUG) fprintf(stderr, "Before ensure_weak_proxy_lookup_table, stack is %i.\n", lua_gettop(to));
+		DBG(TRANSFER, TRACE, "Before ensure_weak_proxy_lookup_table, stack is %i.\n", lua_gettop(to));
 		lua_pushlightuserdata(to, &REMOTE_PROXY_LOOKUP_KEY);
 		lua_rawget(to, LUA_REGISTRYINDEX);
 		if (lua_isnil(to, -1)) {
 			lua_pop(to, 1);
 			create_weak_proxy_lookup_table(to);
 		}
-		if (DEBUG) fprintf(stderr, "Before setting weak val, stack is %i.\n", lua_gettop(to));
+		DBG(TRANSFER, TRACE, "Before setting weak val, stack is %i.\n", lua_gettop(to));
 		// [rp, table]
 		lua_pushlightuserdata(to, rp);
 		lua_pushvalue(to, -3); // real rp
 		lua_rawset(to, -3);
 		// [rp, table]
-		if (DEBUG) fprintf(stderr, "Before popping table, stack is %i.\n", lua_gettop(to));
+		DBG(TRANSFER, TRACE, "Before popping table, stack is %i.\n", lua_gettop(to));
 		lua_pop(to, 1);
 		rp->dead = false;
-		if (DEBUG) fprintf(stderr, "Setting alive of %p.\n", pf);
+		DBG(TRANSFER, TRACE, "Setting alive of %p.\n", pf);
 		pf->dead = false;
 		return true;
 		// [rp]
@@ -278,7 +280,7 @@ static void create_weak_proxy_lookup_table(lua_State *to) {
 		lua_error(to);
 		return false; // Unreachable
 	} else {
-		if (DEBUG) fprintf(stderr, "Trying to get a proxy %p (%p) in thread %p.\n", pf->proxy, pf, to);
+		DBG(TRANSFER, TRACE, "Trying to get a proxy %p (%p) in thread %p.\n", pf->proxy, pf, to);
 		// It exists already; look up our own.
 		lua_pushlightuserdata(to, &REMOTE_PROXY_LOOKUP_KEY);
 		lua_rawget(to, LUA_REGISTRYINDEX);
@@ -297,7 +299,7 @@ static void create_weak_proxy_lookup_table(lua_State *to) {
 			// other work, then receives it again.
 			// I'm not fully sure if this is a bad case or not,
 			// but it's cheap to recover, so we do so.
-			if (DEBUG) fprintf(stderr, "RemoteProxy %p in %p (%p) is dead but not yet collected.\n", pf->proxy, to, get_main_thread(to, to));
+			DBG(TRANSFER, TRACE, "RemoteProxy %p in %p (%p) is dead but not yet collected.\n", pf->proxy, to, get_main_thread(to, to));
 
 			// "Kill" the old RemoteProxy so that when it collects,
 			// it doesn't kill the finaliser with it.
@@ -342,19 +344,19 @@ static int request_proxy(lua_State *from) {
 }
 
 [[nodiscard]] static bool claim_index(lua_State *to, lua_State *from, int idx, bool gc_allowed) {
-	if (DEBUG) fprintf(stderr, "claim_index(%lx, %lx, %i)\n", (long)from, (long)to, idx);
+	DBG(TRANSFER, TRACE, "claim_index(%p, %p, %i)\n", from, to, idx);
 	switch(lua_type(from, idx)) {
 	case LUA_TNIL:
-		if (DEBUG) fprintf(stderr, "'Copying' a nil from %lx to %lx\n", (long)from, (long)to);
+		DBG(TRANSFER, DEBUG, "'Copying' a nil from %p to %p\n", from, to);
 		lua_pushnil(to);
 		return true;
 	case LUA_TNUMBER:
 		lua_pushnumber(to, lua_tonumber(from, idx));
-		if (DEBUG) fprintf(stderr, "Copying a number from %lx to %lx: %f\n", (long)from, (long)to, lua_tonumber(from, idx));
+		DBG(TRANSFER, DEBUG, "Copying a number from %p to %p: %f\n", from, to, lua_tonumber(from, idx));
 		return true;
 	case LUA_TBOOLEAN:
 		lua_pushboolean(to, lua_toboolean(from, idx));
-		if (DEBUG) fprintf(stderr, "Copying a bool from %lx to %lx: %i\n", (long)from, (long)to, lua_toboolean(from, idx));
+		DBG(TRANSFER, DEBUG, "Copying a bool from %p to %p: %i\n", from, to, lua_toboolean(from, idx));
 		return true;
 	case LUA_TSTRING:
 	{
@@ -375,13 +377,13 @@ static int request_proxy(lua_State *from) {
 		// So it can't raise here, as we know it's already a string.
 		// Woohoo!
 		const char *s = lua_tolstring(from, idx, &len);
-		if (DEBUG) fprintf(stderr, "Copying a string from %lx to %lx: %s\n", (long)from, (long)to, s);
+		DBG(TRANSFER, DEBUG, "Copying a string from %p to %p: %s\n", from, to, s);
 		lua_pushlstring(to, s, len);
 		return true;
 	}
 	case LUA_TLIGHTUSERDATA: {
 		// This is a pointer to a ProxyFinaliser.
-		if (DEBUG) fprintf(stderr, "Claiming a finaliser %lx (%i type %i) from %lx to %lx.\n", (long)lua_touserdata(from, idx), idx, lua_type(from, idx), (long)from, (long)to);
+		DBG(TRANSFER, DEBUG, "Claiming a finaliser %p (%i type %i) from %p to %p.\n", lua_touserdata(from, idx), idx, lua_type(from, idx), from, to);
 		ProxyFinaliser *pf = (ProxyFinaliser*)lua_touserdata(from, idx);
 		return claim_proxy_finaliser(to, pf, gc_allowed);
 	}
@@ -395,7 +397,7 @@ static int request_proxy(lua_State *from) {
 				// lua_newuserdata steps the GC
 				return false;
 			}
-			if (DEBUG) fprintf(stderr, "Reclaiming a dead proxy.\n");
+			DBG(TRANSFER, DEBUG, "Reclaiming a dead proxy.\n");
 			RemoteProxy *rp = lua_newuserdata(to, sizeof(RemoteProxy));
 			rp->dead = true;
 			rp->owner = NULL;
@@ -407,7 +409,7 @@ static int request_proxy(lua_State *from) {
 			// thing.
 			lua_pushlightuserdata(to, rp->finaliser);
 			lua_rawget(to, LUA_REGISTRYINDEX);
-			if (DEBUG) fprintf(stderr, "Reclaiming a proxy to our own object. Type of return is %i.\n", lua_type(to, -1));
+			DBG(TRANSFER, DEBUG, "Reclaiming a proxy to our own object. Type of return is %i.\n", lua_type(to, -1));
 			return true;
 		} else {
 			// If the real object lives elsewhere, create a new
@@ -420,11 +422,11 @@ static int request_proxy(lua_State *from) {
 				return false;
 			}
 			// It's in some third state.
-			if (DEBUG) fprintf(stderr, "Claiming a proxy to a third party object. Asking for a new finaliser. Finaliser: %p\n", rp->finaliser);
+			DBG(TRANSFER, DEBUG, "Claiming a proxy %p from %p for an object in %p with finaliser %p. Asking for a new finaliser.\n", rp, from, rp->owner, rp->finaliser);
 			ProxyRequest pr = {rp->finaliser, get_main_thread(to, to)};
-			if (DEBUG) fprintf(stderr, "Old finaliser: %p\n", pr.finaliser);
+			DBG(TRANSFER, TRACE, "Old finaliser: %p\n", pr.finaliser);
 			handle_error_from(to, rp->owner, lua_cpcall(rp->owner, request_proxy, &pr));
-			if (DEBUG) fprintf(stderr, "New finaliser: %p\n", pr.finaliser);
+			DBG(TRANSFER, TRACE, "New finaliser: %p\n", pr.finaliser);
 			return claim_proxy_finaliser(to, pr.finaliser, gc_allowed); // request_proxy sets finaliser
 		}
 	// These should have become a userdata/lightuserdata.
@@ -442,7 +444,6 @@ static int request_proxy(lua_State *from) {
 		lua_error(to);
 		return false; // Unreachable
 	default:
-		if (DEBUG) fprintf(stderr, "Lua error raising: Will not proxy an unknown type.\n");
 		lua_pushstring(to, "Will not proxy an unknown type.");
 		lua_error(to);
 		return false; // Unreachable
@@ -450,7 +451,7 @@ static int request_proxy(lua_State *from) {
 }
 
 static void export_top_n(lua_State *from, lua_State *to, int count) {
-	if (DEBUG) fprintf(stderr, "export_top_n(%lx, %lx, %i)\n", (long)from, (long)to, count);
+	DBG(TRANSFER, TRACE, "export_top_n(%p, %p, %i)\n", from, to, count);
 	for(int i=-count; i<0; i++) {
 		export_index(from, to, i);
 	}
@@ -466,7 +467,7 @@ static void claim_from(lua_State *to, lua_State *from, int count) {
 	lua_checkstack(to, count + 20);
 	bool all_claimed = true;
 	for(int i=-count; i<0; i++) {
-		if (DEBUG) fprintf(stderr, "Before claim, stack is length %i/%i.\n", lua_gettop(to), lua_gettop(from));
+		DBG(TRANSFER, TRACE, "Before claim, stack is length %i/%i.\n", lua_gettop(to), lua_gettop(from));
 		if (!claim_index(to, from, i, false)) {
 			lua_pushnil(to);
 			all_claimed = false;
@@ -485,14 +486,14 @@ static void claim_from(lua_State *to, lua_State *from, int count) {
 				// leak it.
 				continue;
 			}
-			if (DEBUG) fprintf(stderr, "Before claim, stack is length %i/%i.\n", lua_gettop(to), lua_gettop(from));
+			DBG(TRANSFER, TRACE, "Before claim, stack is length %i/%i.\n", lua_gettop(to), lua_gettop(from));
 			(void)claim_index(to, from, i, true);
 			lua_replace(to, i - 1); // it's one deeper, because the claimed value is at the top.
 		}
 	}
-	if (DEBUG) fprintf(stderr, "Before pop, stack is length %i/%i.\n", lua_gettop(to), lua_gettop(from));
+	DBG(TRANSFER, TRACE, "Before pop, stack is length %i/%i.\n", lua_gettop(to), lua_gettop(from));
 	lua_pop(from, count);
-	if (DEBUG) fprintf(stderr, "After pop, stack is length %i/%i.\n", lua_gettop(to), lua_gettop(from));
+	DBG(TRANSFER, TRACE, "After pop, stack is length %i/%i.\n", lua_gettop(to), lua_gettop(from));
 }
 
 static void prepare_push_to_registry(lua_State *from, size_t nret) {
@@ -502,7 +503,7 @@ static void prepare_push_to_registry(lua_State *from, size_t nret) {
 }
 
 static void export_to_registry(lua_State *from, lua_State *to, int index_of_table) {
-	if (DEBUG) fprintf(stderr, "export_to_registry: Table is %i; stack is %i.\n", index_of_table, lua_gettop(from));
+	DBG(TRANSFER, TRACE, "export_to_registry: Table is %i; stack is %i.\n", index_of_table, lua_gettop(from));
 	size_t offset = index_of_table;
 	size_t nret = lua_gettop(from) - index_of_table;
 	// 20 is arbitrary stack; the worst case is where claim_proxy_finaliser
@@ -518,7 +519,7 @@ static void export_to_registry(lua_State *from, lua_State *to, int index_of_tabl
 		lua_insert(from, -2);
 		lua_rawset(from, index_of_table);
 	}
-	if (DEBUG) fprintf(stderr, "export_to_registry: Length is %i.\n", lua_objlen(from, -1));
+	DBG(TRANSFER, TRACE, "export_to_registry: Length is %i.\n", lua_objlen(from, -1));
 	// Stack has the stuff from prepare_push_to_registry.
 	lua_rawset(from, LUA_REGISTRYINDEX);
 }
@@ -547,17 +548,17 @@ static void claim_from_registry(lua_State *to, lua_State *from) {
 	// author's count, but 15 more is cheap, and better safe than sorry.
 	lua_checkstack(to, nret + 20);
 	lua_pop(from, 1);
-	if (DEBUG) fprintf(stderr, "claim_from_registry: Length is %i.\n", nret);
+	DBG(TRANSFER, TRACE, "claim_from_registry: Length is %i.\n", nret);
 	bool all_claimed = true;
 	for(size_t i=1; i <= nret; i++) {
 		lua_pushinteger(from, i + 1);
 		lua_rawget(from, -2);
-		if (DEBUG) fprintf(stderr, "claim_from_registry: claim_index %i, stack size is %i.\n", i, lua_gettop(to));
+		DBG(TRANSFER, TRACE, "claim_from_registry: claim_index %i, stack size is %i.\n", i, lua_gettop(to));
 		if (!claim_index(to, from, -1, false)) {
 			lua_pushnil(to);
 			all_claimed = false;
 		}
-		if (DEBUG) fprintf(stderr, "claim_from_registry: claim_index %i post, stack size is %i.\n", i, lua_gettop(to));
+		DBG(TRANSFER, TRACE, "claim_from_registry: claim_index %i post, stack size is %i.\n", i, lua_gettop(to));
 		lua_pop(from, 1);
 	}
 	if (!all_claimed) {
@@ -569,10 +570,10 @@ static void claim_from_registry(lua_State *to, lua_State *from) {
 			}
 			lua_pushinteger(from, i + 1);
 			lua_rawget(from, -2);
-			if (DEBUG) fprintf(stderr, "claim_from_registry: claim_index %i, stack size is %i.\n", i, lua_gettop(to));
+			DBG(TRANSFER, TRACE, "claim_from_registry: claim_index %i, stack size is %i.\n", i, lua_gettop(to));
 			(void)claim_index(to, from, -1, true);
 			lua_replace(to, -nret + i - 2); // it's one deeper, because the claimed value is at the top.
-			if (DEBUG) fprintf(stderr, "claim_from_registry: claim_index %i post, stack size is %i.\n", i, lua_gettop(to));
+			DBG(TRANSFER, TRACE, "claim_from_registry: claim_index %i post, stack size is %i.\n", i, lua_gettop(to));
 			lua_pop(from, 1);
 		}
 	}
@@ -593,18 +594,18 @@ typedef struct RemoteCall {
 static int remote_call(lua_State *call_in) {
 	RemoteCall *call = lua_touserdata(call_in, 1);
 
-	if (DEBUG) fprintf(stderr, "On call, stack is length %i.\n", lua_gettop(call_in));
+	DBG(TRANSFER, TRACE, "On call, stack is length %i.\n", lua_gettop(call_in));
 	prepare_push_to_registry(call_in, call->nret);
-	if (DEBUG) fprintf(stderr, "After prepare, stack is length %i.\n", lua_gettop(call_in));
+	DBG(TRANSFER, TRACE, "After prepare, stack is length %i.\n", lua_gettop(call_in));
 	const int original_top = lua_gettop(call_in);
 	lua_pushcfunction(call_in, call->func);
 	claim_from(call_in, call->call_data_from, call->nargs);
-	if (DEBUG) fprintf(stderr, "After claim (of %i), stack is length %i.\n", call->nargs, lua_gettop(call_in));
+	DBG(TRANSFER, TRACE, "After claim (of %i), stack is length %i.\n", call->nargs, lua_gettop(call_in));
 	lua_call(call_in, call->nargs, call->nret);
-	if (DEBUG) fprintf(stderr, "After call, stack is length %i.\n", lua_gettop(call_in));
+	DBG(TRANSFER, TRACE, "After call, stack is length %i.\n", lua_gettop(call_in));
 
 	export_to_registry(call_in, call->call_data_from, original_top);
-	if (DEBUG) fprintf(stderr, "After export, stack is length %i.\n", lua_gettop(call_in));
+	DBG(TRANSFER, TRACE, "After export, stack is length %i.\n", lua_gettop(call_in));
 
 	// precondition for claim_from_registry; we hope Lua doesn't reduce the stack after we return.
 	lua_checkstack(call_in, 2);

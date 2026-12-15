@@ -1,6 +1,5 @@
 #include <lua.h>
-
-#define DEBUG 0
+#include "debug.h"
 
 extern int RETURN_TMP_KEY;
 
