@@ -25,12 +25,13 @@ chroot-pollnet.dll: $(RUST_SOURCES)
 	mkdir -p $(CHROOT_DIR)/build-pollnet/pollnet
 	rsync --delete -a --exclude=target Makefile pollnet $(CHROOT_DIR)/build-pollnet/
 	$(CHROOT) $(CHROOT_DIR) bash -c 'make -C /build-pollnet pollnet/pollnet.dll'
-	rsync $(CHROOT_DIR)/build/target/i686-pc-windows-gnu/release/pollnet.dll chroot-pollnet.dll
+	rsync $(CHROOT_DIR)/build-pollnet/pollnet/pollnet.dll chroot-pollnet.dll
 
 pollnet/pollnet.dll: $(RUST_SOURCES)
 	# Woo, hidden only half-documented environment variables! I had to steal these from
 	# Claude, too; there seems to be really scant docs on how to do this stuff.
-	cd pollnet && RUSTUP_TOOLCHAIN=1.100.0 CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER=i686-w64-mingw32-gcc RUSTFLAGS="-C link-arg=-Wl,--no-insert-timestamp" cargo build --target=i686-pc-windows-gnu --release --locked
+	( cd pollnet && RUSTUP_TOOLCHAIN=1.100.0 CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER=i686-w64-mingw32-gcc RUSTFLAGS="-C link-arg=-Wl,--no-insert-timestamp" cargo build --target=i686-pc-windows-gnu --release --locked )
+	cp -a pollnet/target/i686-pc-windows-gnu/release/pollnet.dll pollnet/pollnet.dll
 
 pollnet.dll:
 	if [ -d $(CHROOT_DIR) ]; then $(MAKE) chroot-pollnet.dll && chroot-pollnet.dll pollnet.dll; else $(MAKE) pollnet/pollnet.dll && cp pollnet/pollnet.dll pollnet.dll; fi
