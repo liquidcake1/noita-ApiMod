@@ -3,8 +3,36 @@ ApiMod
 
 Tooling to make mods able to talk to each other. There are two intended use-cases:
 
-* Make unsafe mods which just export functionality to other mods, which then don't need to be unsafe. This means (if you have `ApiMod` and `ApiMod-pollnet`), you could use a Streamer Wands which is distributed on the Steam Workshop.
-* Make functionality in your mod which can be used by other mods.
+* Make unsafe mods which just export functionality to other mods, which then don't need to be unsafe. This means (if you have `ApiMod` and `ApiMod-pollnet`), you could use a Streamer Wands which is distributed on the Steam Workshop. See [below](https://github.com/liquidcake1/noita-ApiMod#export-unsafe-functionality).
+* Make functionality in your mod which can be used by other mods, without them having to patch/copy your code. See [below](https://github.com/liquidcake1/noita-ApiMod#export-your-mods-features).
+
+Security Notes
+--------------
+
+=== Unsafe mods
+
+This setup does _NOT_ make it safe to load mods you do not properly trust. However, it might make enabling unsafe mods OK if, and only if:
+
+* `ApiMod` and the unsafe mods you load have no security issues of their own. This is an unknown and you can never be sure.
+* Only ApiMod-style unsafe mods are loaded. They should be sure to tighten up their state before finishing `init.lua`. This is up to you to enforce.
+* The issues these mods fix are the only issues that allows a safe mod to hijack an unsafe mod's privileges. This is an unknown and you can never be sure.
+* The unsafe mods are _first_ in load order, and `ApiMod-disable-unsafe` is enabled before any untrusted mod (order should be `ApiMod`, unsafe mods, `ApiMod-disable-unsafe`, other mods). This is up to you to enforce.
+
+Note that liquidcake, the author, still does not trust this setup enough to enable unsafe mods, though!
+
+=== Safe mods
+
+To properly sandbox untrusted _safe_ mods _even with unsafe mods disabled_, you'll need:
+
+* A lot of bravado, as even with everything that is know to be bad "fixed", there are probably still holes.
+* An up-to-date `lua51.dll`, replacing the ancient one shipped with Noita. You could try this: https://github.com/liquidcake1/LuaJIT-noita
+* A thorough review of all of the 100+ C functions that Noita makes available to all mods, and fixes of any issues found. This has not been done, and considering what is known of the code in the game, it seems likely that were it done, there would be issues that would need fixing.
+
+=== Conclusion
+
+Even installing mods from Steam right now is a crapshoot with all of the AI mods released from unknown authors. A malicious actor could easily generate a trash mod and inject naughty code into it. Or release it without naughty code and make an update later which added it. Or take over the Steam account of a real trustworthy mod author and make a new mod release which took over your machine.
+
+A better approach is probably to just run Noita in a virtual machine, or on a completely distinct machine.
 
 Export Your Mods Features!
 --------------------------
