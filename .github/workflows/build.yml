@@ -1,0 +1,33 @@
+name: Build
+run-name: ${{ github.actor }} is building
+on: [push]
+jobs:
+  Build-Release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - run: sudo apt-get update
+      - name: Install deps
+        run: sudo apt-get install -y rustup gcc-mingw-w64-i686-win32 gcc binutils-mingw-w64-i686 make
+      - name: Install rust
+        run: rustup toolchain install 1.100.0 --profile minimal --target i686-pc-windows-gnu
+
+      - name: build ApiMod
+        run: make -C ApiMod/native api_mod.dll
+
+      - name: build pollnet
+        run: make -C ApiMod-pollnet pollnet/pollnet.dll
+
+      - name: Prepare artifacts
+        run: rm -rf dist && mkdir -p dist/ApiMod dist/ApiMod-pollnet dist/ApiMod-disable-unsafe && cp ApiMod/native/api_mod.dll ApiMod/mod/* dist/ApiMod && cp ApiMod-pollnet/pollnet/pollnet.dll ApiMod-pollnet/mod/init.lua ApiMod-pollnet/mod/settings.lua ApiMod-pollnet/mod/mod.xml dist/ApiMod-pollnet && cp ApiMod-disable-unsafe/mod/* dist/ApiMod-disable-unsafe
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          path: dist/
+          name: release-files
+
