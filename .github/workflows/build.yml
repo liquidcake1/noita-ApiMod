@@ -20,7 +20,7 @@ jobs:
         run: make -C ApiMod/native api_mod.dll
 
       - name: build pollnet
-        run: make -C ApiMod-pollnet && make pollnet/pollnet.dll
+        run: make -C ApiMod-pollnet pollnet/pollnet.dll
 
       - name: Prepare artifacts
         run: rm -rf dist && mkdir -p dist/ApiMod dist/ApiMod-pollnet dist/ApiMod-disable-unsafe && cp ApiMod/native/api_mod.dll ApiMod/mod/* dist/ApiMod && cp ApiMod-pollnet/pollnet/pollnet.dll ApiMod-pollnet/mod/* dist/ApiMod-pollnet && cp ApiMod-disable-unsafe/mod/* dist/ApiMod-disable-unsafe
