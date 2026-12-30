@@ -22,8 +22,8 @@ CHROOT_DIR = ../chroot-current
 
 chroot-pollnet.dll: $(RUST_SOURCES)
 	# Builds in the chroot; use pollnet/pollnet.dll to build locally.
-	mkdir $(CHROOT_DIR)/build-pollnet/pollnet
-	rsync --delete -r --exclude=target pollnet/. $(CHROOT_DIR)/build-pollnet/pollnet/.
+	mkdir -p $(CHROOT_DIR)/build-pollnet/pollnet
+	rsync --delete -a --exclude=target Makefile pollnet $(CHROOT_DIR)/build-pollnet/
 	$(CHROOT) $(CHROOT_DIR) bash -c 'make -C /build-pollnet pollnet/pollnet.dll'
 	rsync $(CHROOT_DIR)/build/target/i686-pc-windows-gnu/release/pollnet.dll chroot-pollnet.dll
 
