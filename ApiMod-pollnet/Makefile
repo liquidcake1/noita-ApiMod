@@ -21,11 +21,16 @@ RUST_SOURCES := $(shell find pollnet/src pollnet/Cargo.* -type f)
 CHROOT_DIR = ../chroot-current
 
 pollnet.dll: $(RUST_SOURCES)
-	rsync --delete -r --exclude=target pollnet/. $(CHROOT_DIR)/build-pollnet/
+	# Builds in the chroot; use pollnet/pollnet.dll to build locally.
+	mkdir $(CHROOT_DIR)/build-pollnet/pollnet
+	rsync --delete -r --exclude=target pollnet/. $(CHROOT_DIR)/build-pollnet/pollnet/.
+	$(CHROOT) $(CHROOT_DIR) bash -c 'make -C /build-pollnet pollnet/pollnet.dll'
+	rsync $(CHROOT_DIR)/build/target/i686-pc-windows-gnu/release/pollnet.dll pollnet.dll
+
+pollnet/pollnet.dll: $(RUST_SOURCES)
 	# Woo, hidden only half-documented environment variables! I had to steal these from
 	# Claude, too; there seems to be really scant docs on how to do this stuff.
-	$(CHROOT) $(CHROOT_DIR) bash -c 'cd /build-pollnet && RUSTUP_TOOLCHAIN=1.100.0 CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER=i686-w64-mingw32-gcc RUSTFLAGS="-C link-arg=-Wl,--no-insert-timestamp" cargo build --target=i686-pc-windows-gnu --release --locked'
-	rsync $(CHROOT_DIR)/build/target/i686-pc-windows-gnu/release/pollnet.dll .
+	cd pollnet && RUSTUP_TOOLCHAIN=1.100.0 CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER=i686-w64-mingw32-gcc RUSTFLAGS="-C link-arg=-Wl,--no-insert-timestamp" cargo build --target=i686-pc-windows-gnu --release --locked
 
 # Strictly, depends on sha256sums but if it does then it will always pass...
 .PHONY:
